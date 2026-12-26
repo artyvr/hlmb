@@ -595,7 +595,7 @@ describe('PlayerContext', () => {
     // Fallback also fails -> error shown, and no endless fallback loop.
     loadSpy.mockClear();
     act(() => { activeAudioEl().dispatchEvent(new Event('error')); });
-    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('Unable to play this track'));
+    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('Не удалось воспроизвести трек'));
     expect(loadSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId('playing')).toHaveTextContent('false');
   });
@@ -613,7 +613,7 @@ describe('PlayerContext', () => {
 
     act(() => { activeAudioEl().dispatchEvent(new Event('error')); });
     await flush(20);
-    expect(screen.getByTestId('error').textContent).toMatch(/busy/i);
+    expect(screen.getByTestId('error').textContent).toMatch(/занят/i);
     expect(loadSpy).toHaveBeenCalledTimes(1); // not yet retried before Retry-After
 
     await flush(2100); // Retry-After: 2s elapsed -> automatic retry
@@ -626,7 +626,7 @@ describe('PlayerContext', () => {
     await flush(20);
     await flush(5000);
     expect(loadSpy).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('error').textContent).toMatch(/busy/i);
+    expect(screen.getByTestId('error').textContent).toMatch(/занят/i);
     expect(probeSpy).toHaveBeenCalledTimes(2);
   });
 

@@ -2,6 +2,10 @@
 
 React 18 + TypeScript + Vite web player for MusicBox. Built with zero external runtime CDN/font dependencies so it works fully offline on a LAN.
 
+- **Русский язык интерфейса:** все экраны, кнопки, вкладки, формы, `placeholder`, `title`/`aria-label`, админ-панель и ошибки API отображаются по-русски (`localizeApiMessage` в `src/utils/apiErrors.ts`), склонения числительных — через `pluralRu`/`tracksCount` в `src/utils/i18n.ts`, даты и числа — `ru-RU`.
+- **Темы Catppuccin:** четыре официальные палитры — `mocha` (Catppuccin Mocha, тёмная по умолчанию), `macchiato` (Macchiato), `frappe` (Frappé) и `latte` (Latte, светлая). Хранятся в `settings.theme` и `localStorage('musicbox.theme')`; прежние значения `dark`/`light` автоматически нормализуются в `mocha`/`latte`. Точные hex-токены в `src/styles/tokens.css`, превью палитры — на странице «Профиль и настройки».
+- **Современные SVG-иконки и защита от переполнения:** `src/components/Icon.tsx` (`Icon`, `LogoMark`) вместо эмодзи и текстовых символов, новый `public/favicon.svg`. Карточки (`.card`, `.card-title`, `.card-sub`) и таблицы треков (`.track-list` с `table-layout: fixed` и фиксированными ширинами колонок действий) обрезают длинный текст многоточием и не выходят за ширину экрана на 1440px, 390px и 360px.
+
 ## Quick commands
 
 Requires Node 22+ and npm 10+ (if `npm` is not installed globally in your environment, prepend your Node 22 toolchain path, e.g. `export PATH=/path/to/node22/bin:$PATH`).

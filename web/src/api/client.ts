@@ -25,6 +25,7 @@ import type {
   Track,
   User,
 } from './types';
+import { localizeApiMessage } from '../utils/apiErrors';
 
 const API_BASE = '/api/v1';
 const ACCESS_KEY = 'musicbox.access_token';
@@ -236,16 +237,13 @@ async function doFetch(
     return await fetch(`${API_BASE}${path}`, { method, headers, body: payload, signal });
   } catch (err) {
     if ((err as Error | undefined)?.name === 'AbortError') throw err;
-    throw new ApiError(0, 'network_error', 'Unable to reach the server. Check your network connection and try again.', err);
+    throw new ApiError(0, 'network_error', localizeApiMessage('network_error', 0), err);
   }
 }
 
-async function parseErrorResponse(res: Response): Promise<{ code: string; message: string }> {
+async function parseErrorResponse(res: Response, retryAfter?: number): Promise<{ code: string; message: string }> {
   let code = 'request_failed';
-  let message = `Request failed (${res.status})`;
-  if (res.status === 413) message = 'Request is too large for the server (413)';
-  else if (res.status === 502) message = 'Bad gateway — the server is temporarily unavailable (502)';
-  else if (res.status === 503) message = 'Service temporarily unavailable — please try again shortly (503)';
+  let rawMessage = '';
   try {
     const text = await res.text();
     const ct = res.headers.get('content-type') ?? '';
@@ -257,18 +255,18 @@ async function parseErrorResponse(res: Response): Promise<{ code: string; messag
       if (data && typeof data === 'object') {
         if (data.error && typeof data.error === 'object') {
           code = data.error.code || code;
-          message = data.error.message || message;
+          rawMessage = data.error.message || '';
         } else if (typeof data.error === 'string') {
-          message = data.error || message;
-        } else if (typeof data.message === 'string' && data.message) {
-          message = data.message;
+          rawMessage = data.error;
+        } else if (typeof data.message === 'string') {
+          rawMessage = data.message;
         }
       }
     }
   } catch {
-    // Non-JSON (e.g. Nginx HTML 502/413 page) -> keep clean fallback message.
+    // Non-JSON (e.g. Nginx HTML 502/413 page) -> localized status fallback below.
   }
-  return { code, message };
+  return { code, message: localizeApiMessage(code, res.status, rawMessage, retryAfter) };
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -290,7 +288,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     }
 
     if (!res.ok) {
-      const { code, message } = await parseErrorResponse(res);
+      const retryAfter = parseRetryAfter(res.headers.get('retry-after'));
+      const { code, message } = await parseErrorResponse(res, retryAfter);
       // Clear tokens only when: no refresh token existed for a 401 authenticated call,
       // OR refresh succeeded and the retried request still got 401.
       // If refresh failed transiently (network/5xx) we never wipe tokens here; if refresh
@@ -308,7 +307,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         tokens.clear();
       }
       const err = new ApiError(res.status, code, message);
-      err.retryAfter = parseRetryAfter(res.headers.get('retry-after'));
+      err.retryAfter = retryAfter;
       throw err;
     }
 
@@ -321,13 +320,13 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       try {
         return JSON.parse(text) as T;
       } catch {
-        throw new ApiError(res.status, 'invalid_response', 'Server returned malformed JSON');
+        throw new ApiError(res.status, 'invalid_response', localizeApiMessage('invalid_response', res.status));
       }
     }
     return text as unknown as T;
   } catch (err) {
     if (sig.timedOut()) {
-      throw new ApiError(0, 'timeout', 'The request timed out. Please try again.', err);
+      throw new ApiError(0, 'timeout', localizeApiMessage('timeout', 0), err);
     }
     throw err;
   } finally {

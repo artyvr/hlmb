@@ -39,25 +39,25 @@ describe('search UI', () => {
     const user = userEvent.setup();
     renderSearch();
 
-    await user.type(screen.getByLabelText('Search library'), 'Band');
+    await user.type(screen.getByLabelText('Поиск по медиатеке'), 'Band');
     await waitFor(() => expect(api.search).toHaveBeenCalledWith('Band', 30, expect.anything()));
-    await screen.findByText('Tracks (2)');
+    await screen.findByText('Треки (2)');
     expect(screen.getByText('First Song')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Album One' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Band A' }).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('tab', { name: 'Albums' }));
-    expect(screen.queryByText('Tracks (2)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Альбомы' }));
+    expect(screen.queryByText('Треки (2)')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Album One' }).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('tab', { name: 'Artists' }));
+    await user.click(screen.getByRole('tab', { name: 'Исполнители' }));
     expect(screen.getAllByRole('link', { name: 'Band A' }).length).toBeGreaterThan(0);
     expect(screen.queryAllByRole('link', { name: 'Album One' })).toHaveLength(0);
 
     // Clear button resets query and results.
-    await user.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect((screen.getByLabelText('Search library') as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('Type to search your library.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    expect((screen.getByLabelText('Поиск по медиатеке') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Введите запрос, чтобы найти музыку в вашей медиатеке.')).toBeInTheDocument();
   });
 
   it('prevents slow earlier responses from overwriting newer search results (race protection)', async () => {
@@ -73,14 +73,14 @@ describe('search UI', () => {
     });
 
     renderSearch();
-    const input = screen.getByLabelText('Search library');
+    const input = screen.getByLabelText('Поиск по медиатеке');
 
     fireEvent.change(input, { target: { value: 'SlowQuery' } });
     await waitFor(() => expect(api.search).toHaveBeenCalledWith('SlowQuery', 30, expect.anything()));
 
     fireEvent.change(input, { target: { value: 'FastQuery' } });
     await screen.findByText('Fresh Fast Result');
-    await screen.findByText('Tracks (1)');
+    await screen.findByText('Треки (1)');
 
     // Now let the earlier slow response arrive late.
     await act(async () => {
@@ -93,7 +93,7 @@ describe('search UI', () => {
 
   it('trims whitespace before querying and enforces max 200 characters', async () => {
     renderSearch();
-    const input = screen.getByLabelText('Search library') as HTMLInputElement;
+    const input = screen.getByLabelText('Поиск по медиатеке') as HTMLInputElement;
     expect(input.maxLength).toBe(200);
 
     fireEvent.change(input, { target: { value: '   Solar Flare   ' } });

@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed (Web UI)
+
+- Веб-интерфейс полностью переведён на русский язык: навигация, экраны, вкладки, кнопки, формы, `placeholder`/`title`/`aria-label`, плеер, эквалайзер, тексты песен, админ-панель и сообщения об ошибках API (`localizeApiMessage`). Добавлены русские склонения («1 трек / 2 трека / 5 треков»), даты и числа в формате `ru-RU`, `<html lang="ru">`.
+- Цветовые схемы заменены на палитры **Catppuccin**: Mocha (тёмная по умолчанию), Macchiato, Frappé и Latte (светлая), с точными hex-токенами, синхронизацией с настройками аккаунта и миграцией старых `dark`/`light` настроек.
+- Эмодзи и текстовые символы в UI заменены на современный набор локальных SVG-иконок (`Icon`, `LogoMark`) и новый SVG-логотип/favicon в стиле Catppuccin — без внешних CDN и запросов.
+- Исправлено переполнение карточек, списков треков, нижнего и полноэкранного плеера длинными названиями/исполнителями: многоточие с `title`-подсказкой, `min-width: 0`, `table-layout: fixed` и адаптивная ширина колонок действий; выбор плейлиста для добавления трека вынесен в модальное окно «Добавить в плейлист».
+- Обновлены unit-тесты Vitest (110 тестов, включая плюрализацию, локализацию ошибок и Catppuccin-темы) и сценарии Playwright E2E под русский UI с проверками переполнения и палитр.
+
 ## [1.0.0] - 2026-12-26
 
 First production release of MusicBox, a self-hosted multi-user music streaming server and web/native clients.

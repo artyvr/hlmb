@@ -56,15 +56,15 @@ describe('ProfileSettingsPage', () => {
     renderProfile();
     await act(async () => { await vi.advanceTimersByTimeAsync(20); });
 
-    const cf = screen.getByLabelText('Crossfade duration') as HTMLSelectElement;
-    const rg = screen.getByLabelText('ReplayGain loudness normalization') as HTMLSelectElement;
+    const cf = screen.getByLabelText('Длительность кроссфейда') as HTMLSelectElement;
+    const rg = screen.getByLabelText('Нормализация громкости ReplayGain') as HTMLSelectElement;
     expect(cf.value).toBe('0');
     expect(rg.value).toBe('off');
 
     fireEvent.change(cf, { target: { value: '4' } });
     fireEvent.change(rg, { target: { value: 'track' } });
-    expect((screen.getByLabelText('Crossfade duration') as HTMLSelectElement).value).toBe('4');
-    expect((screen.getByLabelText('ReplayGain loudness normalization') as HTMLSelectElement).value).toBe('track');
+    expect((screen.getByLabelText('Длительность кроссфейда') as HTMLSelectElement).value).toBe('4');
+    expect((screen.getByLabelText('Нормализация громкости ReplayGain') as HTMLSelectElement).value).toBe('track');
 
     await act(async () => { await vi.advanceTimersByTimeAsync(600); });
     const bodies = updateMe.mock.calls.map((c) => c[0].settings ?? {});
@@ -76,30 +76,30 @@ describe('ProfileSettingsPage', () => {
   it('changing password revokes session locally, redirects to /login with notice', async () => {
     const changePw = vi.spyOn(api, 'changePassword').mockResolvedValue(undefined);
     renderProfile();
-    await screen.findByRole('heading', { name: 'Change password' });
+    await screen.findByRole('heading', { name: 'Смена пароля' });
 
-    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'OldPassword123!' } });
-    fireEvent.change(screen.getByLabelText(/New password/), { target: { value: 'NewPassword456!' } });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Change password' }));
+    fireEvent.change(screen.getByLabelText('Текущий пароль'), { target: { value: 'OldPassword123!' } });
+    fireEvent.change(screen.getByLabelText(/Новый пароль/), { target: { value: 'NewPassword456!' } });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Сменить пароль' }));
 
     expect(changePw).toHaveBeenCalledWith('OldPassword123!', 'NewPassword456!');
-    await screen.findByRole('heading', { name: 'Welcome back' });
-    expect(screen.getByRole('status')).toHaveTextContent('Password changed. Please sign in again.');
+    await screen.findByRole('heading', { name: 'С возвращением' });
+    expect(screen.getByRole('status')).toHaveTextContent('Пароль изменён. Войдите снова.');
     expect(tokens.access).toBeNull();
     expect(tokens.refresh).toBeNull();
   });
 
   it('wrong current password shows error and keeps user signed in', async () => {
-    vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(401, 'invalid_credentials', 'invalid username or password'));
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(401, 'invalid_credentials', 'Неверное имя пользователя или пароль'));
     renderProfile();
-    await screen.findByRole('heading', { name: 'Change password' });
+    await screen.findByRole('heading', { name: 'Смена пароля' });
 
-    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'WrongPassword!' } });
-    fireEvent.change(screen.getByLabelText(/New password/), { target: { value: 'NewPassword456!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    fireEvent.change(screen.getByLabelText('Текущий пароль'), { target: { value: 'WrongPassword!' } });
+    fireEvent.change(screen.getByLabelText(/Новый пароль/), { target: { value: 'NewPassword456!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить пароль' }));
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/invalid/i));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/неверн/i));
     expect(tokens.access).toBe('profile-access'); // session NOT cleared
-    expect(screen.getByRole('heading', { name: 'Change password' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Смена пароля' })).toBeInTheDocument();
   });
 });

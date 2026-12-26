@@ -48,25 +48,25 @@ describe('LyricsView save flow', () => {
   it('keeps Lyrics saved status after lyrics state updates and does not wipe draft mid-edit', async () => {
     const saveImpl = vi.fn(async () => undefined);
     render(<Harness saveImpl={saveImpl} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    const editor = screen.getByLabelText(/LRC lyrics/) as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    const editor = screen.getByLabelText(/Текст песни LRC/) as HTMLTextAreaElement;
     fireEvent.change(editor, { target: { value: '[00:00.00]Brand new line' } });
     expect(editor.value).toBe('[00:00.00]Brand new line');
-    fireEvent.click(screen.getByRole('button', { name: 'Save lyrics' }));
-    await screen.findByText('Lyrics saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить текст' }));
+    await screen.findByText('Текст песни сохранён');
     expect(saveImpl).toHaveBeenCalledWith('[00:00.00]Brand new line');
     await screen.findByText('Brand new line');
     // Effect that syncs draft after content change must NOT clear status.
-    await waitFor(() => expect(screen.getByText('Lyrics saved')).toBeTruthy());
-    expect(screen.getByRole('status').textContent).toBe('Lyrics saved');
+    await waitFor(() => expect(screen.getByText('Текст песни сохранён')).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toBe('Текст песни сохранён');
   });
 
   it('renders save failures in an error alert instead of a success banner', async () => {
     render(<Harness saveImpl={async () => { throw new Error('content is required'); }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save lyrics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить текст' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('content is required');
-    expect(screen.queryByText('Lyrics saved')).toBeNull();
+    expect(screen.queryByText('Текст песни сохранён')).toBeNull();
   });
 });

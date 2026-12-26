@@ -79,18 +79,18 @@ describe('admin panel', () => {
   it('blocks non-admin users from admin routes', async () => {
     renderAdmin('/admin', testUser);
     expect(await screen.findByText('Home screen')).toBeInTheDocument();
-    expect(screen.queryByText('Control panel')).not.toBeInTheDocument();
+    expect(screen.queryByText('Панель управления')).not.toBeInTheDocument();
     expect(api.adminStats).not.toHaveBeenCalled();
   });
 
   it('shows server, user, library, storage and stream stats', async () => {
     renderAdmin('/admin');
-    expect(await screen.findByText('Control panel')).toBeInTheDocument();
-    expect(await screen.findByText('Active streams')).toBeInTheDocument();
-    expect(screen.getByText('1,234')).toBeInTheDocument();
-    expect(screen.getByText('2.0 MB')).toBeInTheDocument();
+    expect(await screen.findByText('Панель управления')).toBeInTheDocument();
+    expect(await screen.findByText('Активные потоки')).toBeInTheDocument();
+    expect(screen.getByText(/1\s*234/)).toBeInTheDocument();
+    expect(screen.getByText('2.0 МБ')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Manage library & scans' })).toHaveAttribute('href', '/admin/library');
+    expect(screen.getByRole('link', { name: 'Библиотека и сканирование' })).toHaveAttribute('href', '/admin/library');
   });
 
   it('creates users, toggles status and revokes sessions', async () => {
@@ -108,19 +108,19 @@ describe('admin panel', () => {
     vi.spyOn(api, 'adminRevokeSession').mockResolvedValue();
 
     renderAdmin('/admin/users');
-    await screen.findByText('Control panel');
-    await user.type(screen.getByLabelText('Username'), 'bob');
-    await user.type(screen.getByLabelText('Password'), 'long-password');
-    await user.click(screen.getByRole('button', { name: 'Create user' }));
+    await screen.findByText('Панель управления');
+    await user.type(screen.getByLabelText('Имя пользователя'), 'bob');
+    await user.type(screen.getByLabelText('Пароль'), 'long-password');
+    await user.click(screen.getByRole('button', { name: 'Создать пользователя' }));
     await waitFor(() => expect(api.adminCreateUser).toHaveBeenCalledWith({
       username: 'bob', password: 'long-password', display_name: '', role: 'user',
     }));
 
     const row = within(screen.getAllByRole('table')[0]).getByRole('row', { name: /alice/ });
-    await user.click(within(row).getByRole('button', { name: 'Disable' }));
+    await user.click(within(row).getByRole('button', { name: 'Отключить' }));
     await waitFor(() => expect(api.adminUpdateUser).toHaveBeenCalledWith(otherUser.id, { is_active: false }));
 
-    await user.click(screen.getByRole('button', { name: 'Revoke' }));
+    await user.click(screen.getByRole('button', { name: 'Отозвать' }));
     await waitFor(() => expect(api.adminRevokeSession).toHaveBeenCalledWith('sess-1'));
   });
 
@@ -150,15 +150,15 @@ describe('admin panel', () => {
     });
 
     renderAdmin('/admin/library');
-    await screen.findByText('Library roots');
-    await user.type(screen.getByLabelText('Absolute directory path'), '/media/music');
-    await user.click(screen.getByRole('button', { name: 'Add root' }));
+    await screen.findByText('Корни библиотеки');
+    await user.type(screen.getByLabelText('Полный путь к папке'), '/media/music');
+    await user.click(screen.getByRole('button', { name: 'Добавить корень' }));
     await waitFor(() => expect(api.adminCreateRoot).toHaveBeenCalledWith({ path: '/media/music', label: '' }));
 
-    await user.click(screen.getByRole('button', { name: 'Scan all roots' }));
+    await user.click(screen.getByRole('button', { name: 'Сканировать все' }));
     await waitFor(() => expect(api.adminTriggerScan).toHaveBeenCalledWith(undefined));
 
-    await user.click(screen.getByRole('button', { name: 'View errors' }));
+    await user.click(screen.getByRole('button', { name: 'Смотреть ошибки' }));
     expect(await screen.findByText('/media/music/bad.mp3')).toBeInTheDocument();
     expect(screen.getByText('corrupt header')).toBeInTheDocument();
   });
@@ -169,7 +169,7 @@ describe('admin panel', () => {
     });
     renderAdmin('/admin/logs');
     expect(await screen.findByText('library scan triggered')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Log level' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Уровень журнала' })).toBeInTheDocument();
   });
 
   it('displays active runtime settings without secrets', async () => {
@@ -191,21 +191,21 @@ describe('admin panel', () => {
     vi.spyOn(api, 'adminResetMetadata').mockResolvedValue(undefined);
 
     renderAdmin('/admin/library');
-    const btn = await screen.findByRole('button', { name: 'Edit metadata for Original Title' });
+    const btn = await screen.findByRole('button', { name: 'Метаданные: Original Title' });
     await userEvent.setup().click(btn);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Override metadata' });
+    const dialog = await screen.findByRole('dialog', { name: 'Метаданные трека' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    const titleInput = within(dialog).getByLabelText('Title');
+    const titleInput = within(dialog).getByLabelText('Название');
     fireEvent.change(titleInput, { target: { value: 'Overridden Title' } });
-    fireEvent.change(within(dialog).getByLabelText('Genre'), { target: { value: 'Ambient' } });
-    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Save override' }));
+    fireEvent.change(within(dialog).getByLabelText('Жанр'), { target: { value: 'Ambient' } });
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(api.adminOverrideMetadata).toHaveBeenCalledWith('track-admin-1', expect.objectContaining({
       title: 'Overridden Title', genre: 'Ambient',
     })));
 
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Reset metadata for Original Title' }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Сбросить метаданные: Original Title' }));
     await waitFor(() => expect(api.adminResetMetadata).toHaveBeenCalledWith('track-admin-1'));
   });
 
@@ -220,12 +220,12 @@ describe('admin panel', () => {
       items: [{ id: 9, scan_run_id: 'run-x', path: '/music/broken.mp3', error: 'bad header', created_at: '2026-01-02T00:00:00Z' }],
     });
     renderAdmin('/admin/library');
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'View errors' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Scan errors' });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Смотреть ошибки' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ошибки сканирования' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(await screen.findByText('/music/broken.mp3')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Scan errors' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ошибки сканирования' })).not.toBeInTheDocument());
   });
 });

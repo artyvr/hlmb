@@ -3,17 +3,27 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Album, Artist, Track } from '../api/types';
 import { CardGrid, type CardItem } from '../components/CardGrid';
+import { Icon } from '../components/Icon';
 import { TrackList } from '../components/TrackList';
 import { usePlayer } from '../player/PlayerContext';
 import { shuffleItems } from '../utils/format';
+import { tracksCount, albumsCount } from '../utils/i18n';
 import { useEventRefresh } from '../ws/useEvents';
 
 type Tab = 'tracks' | 'albums' | 'artists' | 'genres';
+
+const TABS: Array<{ key: Tab; label: string; filter: string; placeholder: string }> = [
+  { key: 'tracks', label: 'Треки', filter: 'Фильтр треков', placeholder: 'Фильтр по названию, исполнителю, альбому…' },
+  { key: 'albums', label: 'Альбомы', filter: 'Фильтр альбомов', placeholder: 'Название альбома или исполнитель…' },
+  { key: 'artists', label: 'Исполнители', filter: 'Фильтр исполнителей', placeholder: 'Имя исполнителя…' },
+  { key: 'genres', label: 'Жанры', filter: 'Фильтр жанров', placeholder: '' },
+];
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams();
   const tab = (['tracks', 'albums', 'artists', 'genres'].includes(params.get('tab') ?? '')
     ? params.get('tab') : 'tracks') as Tab;
+  const tabInfo = TABS.find((t) => t.key === tab)!;
   const setTab = (t: Tab) => setParams(t === 'tracks' ? {} : { tab: t });
 
   const [query, setQuery] = useState('');
@@ -67,15 +77,13 @@ export function LibraryPage() {
     } catch (err) {
       if (seq !== seqRef.current) return;
       if ((err as Error | undefined)?.name === 'AbortError') return;
-      setError(err instanceof Error ? err.message : 'Failed to load library');
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить медиатеку');
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
   }, [tab, debounced, sort, order, genre]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
     void api.genres().then((res) => setGenres(res.items ?? [])).catch(() => undefined);
@@ -94,25 +102,16 @@ export function LibraryPage() {
     try {
       if (tab === 'tracks') {
         const res = await api.listTracks({ q: debounced || undefined, sort, order, genre: genre || undefined, limit: 50, cursor });
-        if (seq === seqRef.current) {
-          setTracks((prev) => [...prev, ...(res.items ?? [])]);
-          setCursor(res.next_cursor ?? '');
-        }
+        if (seq === seqRef.current) { setTracks((prev) => [...prev, ...(res.items ?? [])]); setCursor(res.next_cursor ?? ''); }
       } else if (tab === 'albums') {
         const res = await api.listAlbums({ q: debounced || undefined, limit: 50, cursor });
-        if (seq === seqRef.current) {
-          setAlbums((prev) => [...prev, ...(res.items ?? [])]);
-          setCursor(res.next_cursor ?? '');
-        }
+        if (seq === seqRef.current) { setAlbums((prev) => [...prev, ...(res.items ?? [])]); setCursor(res.next_cursor ?? ''); }
       } else {
         const res = await api.listArtists({ q: debounced || undefined, limit: 50, cursor });
-        if (seq === seqRef.current) {
-          setArtists((prev) => [...prev, ...(res.items ?? [])]);
-          setCursor(res.next_cursor ?? '');
-        }
+        if (seq === seqRef.current) { setArtists((prev) => [...prev, ...(res.items ?? [])]); setCursor(res.next_cursor ?? ''); }
       }
     } catch (err) {
-      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Failed to load more');
+      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Не удалось загрузить следующие записи');
     } finally {
       if (seq === seqRef.current) setLoadingMore(false);
     }
@@ -123,65 +122,72 @@ export function LibraryPage() {
   const cards: CardItem[] = tab === 'albums'
     ? albums.map((a) => ({
         id: a.id, title: a.title, subtitle: a.album_artist, cover_path: a.cover_path,
-        meta: `${a.track_count} tracks${a.year ? ` · ${a.year}` : ''}`,
+        meta: `${tracksCount(a.track_count)}${a.year ? ` · ${a.year}` : ''}`,
       }))
     : artists.map((a) => ({
-        id: a.id, title: a.name, subtitle: `${a.album_count} albums · ${a.track_count} tracks`,
+        id: a.id, title: a.name, subtitle: `${albumsCount(a.album_count)} · ${tracksCount(a.track_count)}`,
         cover_path: a.cover_path, round: true,
       }));
 
   return (
     <div className="content">
       <div className="section-header">
-        <h1>Library</h1>
+        <h1>Медиатека</h1>
         <div className="spacer" />
         {tab === 'tracks' && tracks.length > 0 && (
           <>
-            <button className="btn primary" onClick={() => player.playTracks(tracks, 0)}>▶ Play all</button>
-            <button className="btn" onClick={() => player.playTracks(shuffleItems(tracks), 0)}>⤨ Shuffle</button>
+            <button className="btn primary" onClick={() => player.playTracks(tracks, 0)}>
+              <Icon name="play" size={16} /> Включить все
+            </button>
+            <button className="btn" onClick={() => player.playTracks(shuffleItems(tracks), 0)}>
+              <Icon name="shuffle" size={16} /> Перемешать
+            </button>
           </>
         )}
       </div>
-      <div className="tabs" role="tablist">
-        {(['tracks', 'albums', 'artists', 'genres'] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t}
-            className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
+
+      <div className="tabs" role="tablist" aria-label="Разделы медиатеки">
+        {TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key}
+            className={`tab ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>
+            {t.label}
           </button>
         ))}
       </div>
+
       {tab !== 'genres' && (
         <form className="row" onSubmit={onSearch} style={{ marginBottom: 18 }}>
-          <input className="input" type="search" maxLength={200} placeholder={`Filter ${tab}…`} aria-label={`Filter ${tab}`}
+          <input className="input" type="search" maxLength={200} placeholder={tabInfo.placeholder} aria-label={tabInfo.filter}
             value={query} onChange={(e) => setQuery(e.target.value)} />
           {tab === 'tracks' && (
             <>
-              <select className="select" style={{ width: 140 }} aria-label="Sort tracks" value={sort}
+              <select className="select" style={{ width: 185 }} aria-label="Сортировка треков" value={sort}
                 onChange={(e) => {
                   const next = e.target.value;
                   setSort(next);
                   setOrder(next === 'title' ? 'asc' : 'desc');
                 }}>
-                <option value="added">Recently added</option>
-                <option value="title">Title</option>
-                <option value="year">Year</option>
+                <option value="added">По дате добавления</option>
+                <option value="title">По названию</option>
+                <option value="year">По году</option>
               </select>
-              <select className="select" style={{ width: 130 }} aria-label="Sort order" value={order}
+              <select className="select" style={{ width: 155 }} aria-label="Порядок сортировки" value={order}
                 onChange={(e) => setOrder(e.target.value as 'asc' | 'desc')}>
-                <option value="desc">Descending</option>
-                <option value="asc">Ascending</option>
+                <option value="desc">По убыванию</option>
+                <option value="asc">По возрастанию</option>
               </select>
-              <select className="select" style={{ width: 160 }} aria-label="Filter genre" value={genre}
+              <select className="select" style={{ width: 165 }} aria-label="Фильтр по жанру" value={genre}
                 onChange={(e) => setGenre(e.target.value)}>
-                <option value="">All genres</option>
+                <option value="">Все жанры</option>
                 {genres.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
             </>
           )}
         </form>
       )}
+
       {error && <div className="error-banner" role="alert">{error}</div>}
-      {loading ? <div className="center-state">Loading…</div> : (
+      {loading ? <div className="center-state">Загрузка…</div> : (
         <>
           {tab === 'tracks' && <TrackList tracks={tracks} />}
           {tab === 'genres' && (
@@ -191,11 +197,10 @@ export function LibraryPage() {
                   <button key={g} className="btn" onClick={() => { setGenre(g); setTab('tracks'); }}>{g}</button>
                 ))}
               </div>
-            ) : <div className="empty-state">No genres indexed yet.</div>
+            ) : <div className="empty-state">Жанры пока не проиндексированы.</div>
           )}
           {(tab === 'albums' || tab === 'artists') && (
-            <CardGrid
-              items={cards}
+            <CardGrid items={cards} emptyText={tab === 'albums' ? 'Альбомы не найдены.' : 'Исполнители не найдены.'}
               to={(item) => tab === 'albums' ? `/albums/${item.id}` : `/artists/${item.id}`}
               onPlay={(item) => {
                 const call = tab === 'albums' ? api.getAlbum(item.id) : api.getArtist(item.id);
@@ -206,11 +211,11 @@ export function LibraryPage() {
           {cursor && (
             <div style={{ textAlign: 'center', marginTop: 22 }}>
               <button className="btn" disabled={loadingMore} onClick={() => void loadMore()}>
-                {loadingMore ? 'Loading…' : 'Load more'}
+                {loadingMore ? 'Загрузка…' : `Загрузить ещё`}
               </button>
             </div>
           )}
-          {!loading && tab === 'tracks' && !tracks.length && <div className="empty-state">No tracks found.</div>}
+          {!loading && tab === 'tracks' && !tracks.length && <div className="empty-state">Треки не найдены. Измените фильтр или запустите сканирование библиотеки.</div>}
         </>
       )}
     </div>

@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Album, TopItem, Track } from '../api/types';
 import { CardGrid } from '../components/CardGrid';
+import { Icon } from '../components/Icon';
 import { TrackList } from '../components/TrackList';
 import { usePlayer } from '../player/PlayerContext';
-import { useEventRefresh } from '../ws/useEvents';
+import { tracksCount, countPhrase } from '../utils/i18n';
 import { shuffleItems } from '../utils/format';
 import { useAsync } from '../utils/useAsync';
+import { useEventRefresh } from '../ws/useEvents';
 
 type HomeData = {
   recent: Track[];
@@ -52,8 +54,7 @@ export function HomePage() {
     try {
       const res = await api.listTracks({ limit: 200 });
       if (!res.items.length) return;
-      const shuffled = shuffleItems(res.items);
-      player.playTracks(shuffled, 0);
+      player.playTracks(shuffleItems(res.items), 0);
     } catch {
       // ignore
     }
@@ -62,23 +63,29 @@ export function HomePage() {
   return (
     <div className="content">
       <div className="section-header">
-        <h1>Home</h1>
+        <h1>Главная</h1>
         <div className="spacer" />
         {data?.recent.length ? (
-          <button className="btn primary" onClick={() => player.playTracks(data.recent, 0)}>▶ Play recent</button>
+          <button className="btn primary" onClick={() => player.playTracks(data.recent, 0)}>
+            <Icon name="play" size={16} /> Включить недавние
+          </button>
         ) : null}
-        <button className="btn" onClick={() => void playShuffled()}>⤨ Shuffle all</button>
+        <button className="btn" onClick={() => void playShuffled()}>
+          <Icon name="shuffle" size={16} /> Перемешать всё
+        </button>
       </div>
-      {error && <div className="error-banner" role="alert">{error} <button className="btn small ghost" onClick={reload}>Retry</button></div>}
-      {loading && <div className="center-state">Loading your library…</div>}
+
+      {error && <div className="error-banner" role="alert">{error} <button className="btn small ghost" onClick={reload}>Повторить</button></div>}
+      {loading && <div className="center-state">Загрузка медиатеки…</div>}
+
       {data && (
         <>
           {data.historyTracks.length > 0 && (
             <section className="section">
               <div className="section-header">
-                <h2>Continue listening</h2>
+                <h2>Продолжить прослушивание</h2>
                 <div className="spacer" />
-                <Link to="/history" className="track-sub">View history →</Link>
+                <Link to="/history" className="track-sub">История →</Link>
               </div>
               <CardGrid
                 items={data.historyTracks.map((t) => ({
@@ -95,19 +102,21 @@ export function HomePage() {
               />
             </section>
           )}
+
           {data.recent.length > 0 && (
             <section className="section">
               <div className="section-header">
-                <h2>Recently added</h2>
+                <h2>Недавно добавленные</h2>
                 <div className="spacer" />
-                <Link to="/library" className="track-sub">Browse library →</Link>
+                <Link to="/library" className="track-sub">Вся медиатека →</Link>
               </div>
               <TrackList tracks={data.recent} showAlbum />
             </section>
           )}
+
           {data.top.length > 0 && (
             <section className="section">
-              <div className="section-header"><h2>Most played · last 30 days</h2></div>
+              <div className="section-header"><h2>Часто слушаемое · за 30 дней</h2></div>
               <TrackList
                 tracks={data.top.map((item) => ({
                   id: item.id, title: item.title ?? '', artist: item.artist ?? '', album: '', album_artist: '',
@@ -118,25 +127,31 @@ export function HomePage() {
               />
             </section>
           )}
+
           {data.albums.length > 0 && (
             <section className="section">
-              <div className="section-header"><h2>Albums</h2><div className="spacer" /><Link to="/library?tab=albums" className="track-sub">All albums →</Link></div>
+              <div className="section-header">
+                <h2>Альбомы</h2>
+                <div className="spacer" />
+                <Link to="/library?tab=albums" className="track-sub">Все альбомы →</Link>
+              </div>
               <CardGrid
                 items={data.albums.map((a) => ({
                   id: a.id, title: a.title, subtitle: a.album_artist, cover_path: a.cover_path,
-                  meta: `${a.track_count} tracks${a.year ? ` · ${a.year}` : ''}`,
+                  meta: `${tracksCount(a.track_count)}${a.year ? ` · ${a.year}` : ''}`,
                 }))}
                 to={(item) => `/albums/${item.id}`}
                 onPlay={(item) => void api.getAlbum(item.id).then((r) => player.playTracks(r.tracks, 0)).catch(() => undefined)}
               />
             </section>
           )}
+
           {data.artists.length > 0 && (
             <section className="section">
-              <div className="section-header"><h2>Top artists</h2></div>
+              <div className="section-header"><h2>Популярные исполнители</h2></div>
               <CardGrid
                 items={data.artists.map((a) => ({
-                  id: a.id, title: a.name ?? a.title ?? '', subtitle: `${a.plays} plays`,
+                  id: a.id, title: a.name ?? a.title ?? '', subtitle: countPhrase(a.plays, 'прослушивание', 'прослушивания', 'прослушиваний'),
                   round: true,
                 }))}
                 to={(item) => `/artists/${item.id}`}
@@ -144,9 +159,10 @@ export function HomePage() {
               />
             </section>
           )}
+
           {!data.recent.length && !data.albums.length && (
             <div className="empty-state">
-              Your library is empty. Ask an administrator to add a music root and run a library scan.
+              Медиатека пока пуста. Попросите администратора добавить папку с музыкой и запустить сканирование в панели управления.
             </div>
           )}
         </>
