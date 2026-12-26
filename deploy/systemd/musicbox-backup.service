@@ -1,0 +1,21 @@
+[Unit]
+Description=MusicBox PostgreSQL backup
+Documentation=file:///opt/musicbox/docs/deployment/README.md
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust WorkingDirectory to your MusicBox checkout and user to the account that
+# can run `docker compose` (for rootless Podman use the owning user + linger).
+WorkingDirectory=/opt/musicbox
+User=root
+ExecStart=/opt/musicbox/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle
+# Hardening (backup writes into ./backups inside WorkingDirectory):
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/musicbox/backups

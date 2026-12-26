@@ -1,0 +1,15 @@
+DROP TABLE IF EXISTS lyrics;
+DROP TABLE IF EXISTS play_history;
+DROP TABLE IF EXISTS favorites;
+DROP TABLE IF EXISTS playlist_tracks;
+DROP TABLE IF EXISTS playlists;
+DROP TABLE IF EXISTS scan_errors;
+DROP TABLE IF EXISTS scan_runs;
+DROP TABLE IF EXISTS track_artists;
+DROP TABLE IF EXISTS tracks;
+DROP TABLE IF EXISTS albums;
+DROP TABLE IF EXISTS artists;
+DROP TABLE IF EXISTS library_roots;
+DROP TABLE IF EXISTS auth_login_attempts;
+DROP TABLE IF EXISTS user_sessions;
+DROP TABLE IF EXISTS users;

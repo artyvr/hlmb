@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem in MusicBox
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **Never paste passwords, `.env` files, JWT tokens or stream tokens.** For security vulnerabilities, please do NOT open a public issue — use the repository **Security** tab -> **Advisories** -> **Report a vulnerability** (Private Vulnerability Reporting).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Backend API / streaming / scanning
+        - Web player / admin UI
+        - Flutter Android
+        - Flutter Linux / Windows desktop
+        - Flutter iOS
+        - Docker Compose / Nginx / backup-restore
+        - GitHub Actions / release packaging
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Server installation method
+      options:
+        - "docker-compose.hub.yml (prebuilt Docker Hub images)"
+        - "docker-compose.yml (built from source)"
+        - Running backend binary directly
+        - Not server-side / client-only issue
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MusicBox version or commit
+      placeholder: "v1.0.0 or commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS / environment
+      placeholder: "Server: Ubuntu 24.04 + Docker Engine 27; Client: Android 14 / Windows 11 / Fedora 40"
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Clear description of expected vs actual behavior and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (sanitized)
+      description: Paste non-sensitive snippets from `docker compose logs backend` or client logs. Redact tokens, passwords and private paths if needed.
+      render: shell
+    validations:
+      required: false

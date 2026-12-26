@@ -1,0 +1,331 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.4'
+
+jobs:
+  backend:
+    name: Backend (vet, race tests on Postgres 16, OpenAPI parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: musicbox
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: musicbox
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U musicbox -d musicbox"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MUSICBOX_TEST_DATABASE_URL: postgres://musicbox:postgres@localhost:5432/musicbox?sslmode=disable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Install ffmpeg and PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-yaml
+
+      - name: Go vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: Backend tests (race + PostgreSQL integration + migrations)
+        working-directory: backend
+        run: go test -race -count=1 -coverprofile=coverage.out ./...
+
+      - name: Verify OpenAPI 3.1 and router parity
+        run: python3 scripts/verify-openapi.py --include-infra --strict-param-names --strict-security
+
+  web:
+    name: Web (typecheck, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
+  flutter-analyze-test:
+    name: Flutter analyze & unit/widget tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: clients/flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Unit and widget tests
+        run: flutter test
+
+  flutter-android:
+    name: Flutter Android release APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: clients/flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Accept Android SDK licenses
+        run: yes | flutter doctor --android-licenses >/dev/null || true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        # Builds unsigned per-ABI release APKs unless android/key.properties is provided
+        # (store distribution requires signing with the operator's own keystore — see README).
+        run: flutter build apk --release --split-per-abi
+
+  flutter-linux:
+    name: Flutter Linux release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: clients/flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop toolchain and audio plugins deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev libblkid-dev \
+            libmpv-dev libegl1-mesa-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build Linux release bundle
+        run: flutter build linux --release
+
+  flutter-windows:
+    name: Flutter Windows release build (native runner)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: clients/flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build Windows release bundle
+        run: flutter build windows --release
+
+  flutter-ios:
+    name: Flutter iOS release build (native macOS runner, no codesign)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: clients/flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Ensure CocoaPods available
+        run: |
+          pod --version || sudo gem install cocoapods
+
+      - name: Build iOS release (no codesign)
+        run: flutter build ios --release --no-codesign
+
+  compose-smoke:
+    name: Clean Compose build, seed, smoke, backup & restore round-trip (Docker Engine)
+    runs-on: ubuntu-latest
+    needs: [backend, web]
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Generate test music fixtures
+        run: |
+          set -euo pipefail
+          M=/tmp/musicbox-ci-music
+          mkdir -p "$M/Artist/Album"
+          for i in 1 2 3 4 5; do
+            ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=$((200 + i * 55)):duration=15" \
+              -metadata title="CITrack$i" -metadata artist="CIArtist" -metadata album="CIAlbum" \
+              -codec:a libmp3lame -b:a 128k "$M/Artist/Album/0$i.mp3"
+          done
+
+      - name: Generate .env (mode 0600) and start full self-contained stack
+        run: |
+          set -euo pipefail
+          ./scripts/init-env.sh --dir "$PWD" --music-path /tmp/musicbox-ci-music --port 18080 --admin-user ci_admin
+          ADMIN_PASS="$(python3 - <<'PY'
+          import pathlib
+          for line in pathlib.Path('.env').read_text().splitlines():
+              if line.startswith('MUSICBOX_ADMIN_PASSWORD='):
+                  print(line.split('=', 1)[1].strip('"'))
+          PY
+          )"
+          echo "::add-mask::$ADMIN_PASS"
+          echo "ADMIN_PASS=$ADMIN_PASS" >> "$GITHUB_ENV"
+          docker compose config --quiet
+          docker compose up -d --build
+
+      - name: Wait for readiness, add library root and scan
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:18080/readyz >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/readyz
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          base = 'http://127.0.0.1:18080'
+          def req(method, path, body=None, token=None):
+              data = json.dumps(body).encode() if body is not None else None
+              headers = {'Content-Type': 'application/json'}
+              if token:
+                  headers['Authorization'] = 'Bearer ' + token
+              r = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(r, timeout=180) as resp:
+                  raw = resp.read()
+                  return json.loads(raw) if raw else {}
+          login = req('POST', '/api/v1/auth/login', {'username': 'ci_admin', 'password': os.environ['ADMIN_PASS'], 'device_name': 'ci-seed'})
+          tok = login['access_token']
+          roots = req('GET', '/api/v1/admin/library/roots', token=tok).get('items', [])
+          if not any(r.get('path') == '/music' for r in roots):
+              req('POST', '/api/v1/admin/library/roots', {'path': '/music', 'label': 'CI Music'}, token=tok)
+          summary = req('POST', '/api/v1/admin/library/scan', {}, token=tok)
+          print('scan result:', summary)
+          tracks = req('GET', '/api/v1/tracks?limit=200', token=tok).get('items', [])
+          assert len(tracks) == 5, f'expected 5 indexed tracks, got {len(tracks)}'
+          PY
+
+      - name: Run smoke-stack.sh (requires library + Range streaming)
+        run: |
+          set -euo pipefail
+          MUSICBOX_SMOKE_PASSWORD="$ADMIN_PASS" ./scripts/smoke-stack.sh --base-url http://127.0.0.1:18080 --require-library
+
+      - name: Backup and two-phase restore round-trip on Docker Engine
+        run: |
+          set -euo pipefail
+          export MUSICBOX_SMOKE_PASSWORD="$ADMIN_PASS"
+          ./scripts/backup.sh --output-dir /tmp/musicbox-ci-backups --retention-days 7
+          LATEST="$(ls -1t /tmp/musicbox-ci-backups/musicbox-*.sql.gz | head -n 1)"
+          (cd "$(dirname "$LATEST")" && sha256sum -c "$(basename "$LATEST").sha256")
+          gzip -t "$LATEST"
+          ./scripts/restore.sh --yes "$LATEST"
+          ./scripts/smoke-stack.sh --base-url http://127.0.0.1:18080 --require-library
+
+      - name: Dump logs and tear down stack on completion or failure
+        if: always()
+        run: |
+          docker compose logs --no-color --tail=200 || true
+          docker compose down -v --remove-orphans || true

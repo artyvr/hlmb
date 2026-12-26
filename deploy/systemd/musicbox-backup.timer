@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily MusicBox database backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=musicbox-backup.service
+
+[Install]
+WantedBy=timers.target

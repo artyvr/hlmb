@@ -1,0 +1,38 @@
+name: musicbox
+description: Self-hosted multi-user music streaming client for MusicBox (Android, iOS, Windows, Linux).
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Flutter 3.50 deprecates package:flutter/material.dart in favor of material_ui.
+  material_ui: ^1.14.0
+  flutter_riverpod: ^2.6.1
+  http: ^1.3.0
+  just_audio: ^0.9.44
+  audio_service: ^0.18.19
+  # Desktop audio engine (Linux & Windows only). media_kit is pure Dart and
+  # loads libmpv; native libraries are only added for their respective OS below.
+  media_kit: ^1.2.6
+  media_kit_libs_linux: ^1.2.1
+  media_kit_libs_windows_audio: ^1.0.9
+  # Pure-Dart D-Bus client used for Linux MPRIS desktop media controls.
+  dbus: ^0.8.1
+  flutter_secure_storage: ^9.2.4
+  shared_preferences: ^2.3.3
+  web_socket_channel: ^3.0.3
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

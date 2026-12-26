@@ -1,0 +1,167 @@
+# MusicBox production stack — runs PREBUILT images from Docker Hub (no source build).
+#
+# Image layout: ONE Docker Hub repository per namespace, distinct tags per component:
+#   <DOCKERHUB_USERNAME>/musicbox:backend-<version>   (backend API + FFmpeg)
+#   <DOCKERHUB_USERNAME>/musicbox:web-<version>        (web SPA + Nginx reverse proxy)
+#   postgres:16-alpine                                (official PostgreSQL image)
+#
+# Quickest start with this repository checked out:
+#   python3 scripts/init-hub-env.py --dockerhub-user <your-dockerhub-username> \
+#     --music-path /srv/music --port 80 --version latest
+#   docker compose -f docker-compose.hub.yml up -d
+#
+# Using ONLY this file downloaded on a clean server (no repo checkout needed):
+#   1. Save this file as docker-compose.hub.yml in an empty directory.
+#   2. Generate a protected .env (requires python3; writes mode 0600 atomically):
+#        python3 - <<'PY'
+#        import secrets
+#        env = "\n".join([
+#            "DOCKERHUB_USERNAME=<your-dockerhub-username>",
+#            "MUSICBOX_VERSION=latest",
+#            "MUSICBOX_WEB_BIND=0.0.0.0",
+#            "MUSICBOX_WEB_PORT=80",
+#            "MUSICBOX_MUSIC_PATH=/srv/music",
+#            "MUSICBOX_DB_USER=musicbox",
+#            "MUSICBOX_DB_NAME=musicbox",
+#            "MUSICBOX_DB_PASSWORD=" + secrets.token_hex(24),
+#            "MUSICBOX_JWT_SECRET=" + secrets.token_hex(32),
+#            "MUSICBOX_STREAM_TOKEN_SECRET=" + secrets.token_hex(32),
+#            "MUSICBOX_ADMIN_USERNAME=admin",
+#            "MUSICBOX_ADMIN_PASSWORD=" + secrets.token_hex(16),
+#            "",
+#        ])
+#        with open('.env.tmp', 'w', encoding='utf-8') as f:
+#            f.write(env)
+#        import os
+#        os.chmod('.env.tmp', 0o600)
+#        os.replace('.env.tmp', '.env')
+#        PY
+#   3. docker compose -f docker-compose.hub.yml up -d
+#   4. Read initial admin password from .env (grep MUSICBOX_ADMIN_PASSWORD .env).
+#      After first login and password change, set MUSICBOX_ADMIN_PASSWORD= and
+#      MUSICBOX_ADMIN_USERNAME= empty and recreate backend if desired.
+#
+# Upgrading when images are re-pulled:
+#   docker compose -f docker-compose.hub.yml pull
+#   docker compose -f docker-compose.hub.yml up -d
+#   (Pin MUSICBOX_VERSION=1.0.0 etc. for reproducible version upgrades; keep DB backups first.)
+#
+# Backing up / smoke-testing when using this compose file from repo root:
+#   COMPOSE="docker compose -f docker-compose.hub.yml" ./scripts/backup.sh
+#   COMPOSE="docker compose -f docker-compose.hub.yml" ./scripts/smoke-stack.sh --require-library
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: ${MUSICBOX_POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    shm_size: 128mb
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: ${MUSICBOX_DB_USER:-musicbox}
+      POSTGRES_PASSWORD: ${MUSICBOX_DB_PASSWORD:?MUSICBOX_DB_PASSWORD must be set in .env (run scripts/init-hub-env.py)}
+      POSTGRES_DB: ${MUSICBOX_DB_NAME:-musicbox}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - musicbox
+    # PostgreSQL is intentionally NOT published to the host.
+    logging: *default-logging
+
+  backend:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME in .env to your Docker Hub username/org}/musicbox:backend-${MUSICBOX_VERSION:-latest}
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MUSICBOX_HTTP_ADDR: ":8080"
+      MUSICBOX_LOG_LEVEL: ${MUSICBOX_LOG_LEVEL:-info}
+      MUSICBOX_LOG_FORMAT: ${MUSICBOX_LOG_FORMAT:-json}
+      MUSICBOX_DB_HOST: postgres
+      MUSICBOX_DB_PORT: "5432"
+      MUSICBOX_DB_USER: ${MUSICBOX_DB_USER:-musicbox}
+      MUSICBOX_DB_PASSWORD: ${MUSICBOX_DB_PASSWORD:?MUSICBOX_DB_PASSWORD must be set in .env (run scripts/init-hub-env.py)}
+      MUSICBOX_DB_NAME: ${MUSICBOX_DB_NAME:-musicbox}
+      MUSICBOX_DB_SSLMODE: ${MUSICBOX_DB_SSLMODE:-disable}
+      MUSICBOX_JWT_SECRET: ${MUSICBOX_JWT_SECRET:?MUSICBOX_JWT_SECRET must be set in .env (run scripts/init-hub-env.py)}
+      MUSICBOX_JWT_ACCESS_TTL: ${MUSICBOX_JWT_ACCESS_TTL:-15m}
+      MUSICBOX_JWT_REFRESH_TTL: ${MUSICBOX_JWT_REFRESH_TTL:-720h}
+      MUSICBOX_STREAM_TOKEN_SECRET: ${MUSICBOX_STREAM_TOKEN_SECRET:-}
+      MUSICBOX_STREAM_TOKEN_TTL: ${MUSICBOX_STREAM_TOKEN_TTL:-10m}
+      MUSICBOX_MAX_LOGIN_ATTEMPTS: ${MUSICBOX_MAX_LOGIN_ATTEMPTS:-10}
+      MUSICBOX_LOGIN_RATE_WINDOW: ${MUSICBOX_LOGIN_RATE_WINDOW:-15m}
+      MUSICBOX_AUTH_RATE_LIMIT_PER_MIN: ${MUSICBOX_AUTH_RATE_LIMIT_PER_MIN:-60}
+      MUSICBOX_ALLOW_REGISTRATION: "${MUSICBOX_ALLOW_REGISTRATION:-false}"
+      MUSICBOX_CORS_ORIGINS: ${MUSICBOX_CORS_ORIGINS:-}
+      MUSICBOX_TRUST_PROXY: "true"
+      MUSICBOX_TRUSTED_PROXY_CIDRS: "${MUSICBOX_TRUSTED_PROXY_CIDRS:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}"
+      MUSICBOX_MUSIC_PATH: /music
+      MUSICBOX_CACHE_DIR: /app/cache
+      MUSICBOX_LOG_DIR: ${MUSICBOX_LOG_DIR:-}
+      MUSICBOX_SCAN_INTERVAL: ${MUSICBOX_SCAN_INTERVAL:-15m}
+      MUSICBOX_SCAN_WORKERS: ${MUSICBOX_SCAN_WORKERS:-4}
+      MUSICBOX_SCAN_BATCH_SIZE: ${MUSICBOX_SCAN_BATCH_SIZE:-64}
+      MUSICBOX_TRANSCODE_MAX_CONCURRENCY: ${MUSICBOX_TRANSCODE_MAX_CONCURRENCY:-2}
+      MUSICBOX_TRANSCODE_TIMEOUT: ${MUSICBOX_TRANSCODE_TIMEOUT:-5m}
+      MUSICBOX_TRANSCODE_CACHE_MAX_MB: ${MUSICBOX_TRANSCODE_CACHE_MAX_MB:-2048}
+      MUSICBOX_TRANSCODE_CACHE_MAX_AGE: ${MUSICBOX_TRANSCODE_CACHE_MAX_AGE:-168h}
+      MUSICBOX_MAX_CONCURRENT_STREAMS: ${MUSICBOX_MAX_CONCURRENT_STREAMS:-64}
+      MUSICBOX_WS_MAX_CLIENTS: ${MUSICBOX_WS_MAX_CLIENTS:-1000}
+      MUSICBOX_HISTORY_RETENTION_DAYS: ${MUSICBOX_HISTORY_RETENTION_DAYS:-365}
+      MUSICBOX_ADMIN_USERNAME: ${MUSICBOX_ADMIN_USERNAME:-}
+      MUSICBOX_ADMIN_PASSWORD: ${MUSICBOX_ADMIN_PASSWORD:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - "${MUSICBOX_MUSIC_PATH:-./music}:/music:ro"
+      - cache_data:/app/cache
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - musicbox
+    # Backend is intentionally NOT published to the host — only Nginx reaches it.
+    logging: *default-logging
+
+  web:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME in .env to your Docker Hub username/org}/musicbox:web-${MUSICBOX_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${MUSICBOX_WEB_BIND:-0.0.0.0}:${MUSICBOX_WEB_PORT:-80}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - musicbox
+    logging: *default-logging
+
+networks:
+  musicbox:
+    driver: bridge
+    internal: false
+
+volumes:
+  postgres_data:
+  cache_data:

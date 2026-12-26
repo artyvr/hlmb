@@ -1,0 +1,19 @@
+# Optional override to enable MusicBox's built-in Nginx TLS on ports 80 (redirect)
+# and 443 (HTTPS). Usage from repository root:
+#
+#   cp deploy/docker-compose.tls.yml.example docker-compose.tls.yml
+#   export MUSICBOX_TLS_CERT_DIR=/etc/letsencrypt/live/music.example.com  # or local path
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+#
+# MUSICBOX_TLS_CERT_DIR must contain fullchain.pem and privkey.pem readable by
+# container UID 101 (nginx) or root (Nginx master reads certs as root at startup).
+# Note: Compose APPENDS ports from override files, so port 80 stays published and
+# redirects to HTTPS (ensure MUSICBOX_WEB_PORT=80 or adjust port mappings).
+
+services:
+  web:
+    ports:
+      - "${MUSICBOX_WEB_BIND:-0.0.0.0}:${MUSICBOX_TLS_PORT:-443}:443"
+    volumes:
+      - "${MUSICBOX_TLS_CONF:-./deploy/nginx/musicbox.tls.conf.example}:/etc/nginx/conf.d/default.conf:ro"
+      - "${MUSICBOX_TLS_CERT_DIR:?Set MUSICBOX_TLS_CERT_DIR to a directory with fullchain.pem and privkey.pem}:/etc/nginx/certs:ro"

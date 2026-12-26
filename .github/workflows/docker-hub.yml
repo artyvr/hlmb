@@ -1,0 +1,289 @@
+name: Docker Hub Images
+
+# Builds multi-arch (linux/amd64, linux/arm64) prebuilt server images and publishes them
+# to ONE Docker Hub repository (<namespace>/musicbox) with component-prefixed tags:
+#   backend-<version>, web-<version>   (and backend-<major.minor>, web-<major.minor>)
+#   backend-latest, web-latest         (on stable version tags or push_latest=true)
+# Run together with docker-compose.hub.yml.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag without component prefix (e.g. 1.0.0 or 1.0.0-rc1). Defaults to VERSION file.'
+        required: false
+        default: ''
+        type: string
+      push_latest:
+        description: 'Also push backend-latest and web-latest tags (default: true for non-prerelease tags).'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-hub-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Compute Docker Hub namespace, tags and version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      minor: ${{ steps.meta.outputs.minor }}
+      namespace: ${{ steps.meta.outputs.namespace }}
+      push_latest: ${{ steps.meta.outputs.push_latest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute tag metadata
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
+          DH_NS_VAR: ${{ vars.DOCKERHUB_NAMESPACE }}
+          DH_USER_SECRET: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          FILE_VER="$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [[ "$VERSION" != "$FILE_VER" ]]; then
+              echo "::error::Tag version '$VERSION' does not match VERSION file '$FILE_VER'"
+              exit 1
+            fi
+            IS_TAG=true
+          else
+            VERSION="${INPUT_VERSION:-$FILE_VER}"
+            VERSION="${VERSION#v}"
+            IS_TAG=false
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$ ]]; then
+            echo "::error::Invalid version '$VERSION' — expected X.Y.Z with optional -suffix"
+            exit 1
+          fi
+
+          MINOR=""
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+)\. ]]; then
+            MINOR="${BASH_REMATCH[1]}"
+          fi
+
+          # Stable releases (X.Y.Z with no '-' suffix) move -latest on tag push automatically.
+          # Pre-release tags (e.g. 1.0.0-rc1) do NOT move -latest unless explicitly forced via manual input.
+          PUSH_LATEST=false
+          if [[ "$IS_TAG" == true && "$VERSION" != *-* ]]; then
+            PUSH_LATEST=true
+          fi
+          if [[ "${INPUT_PUSH_LATEST}" == "true" ]]; then
+            PUSH_LATEST=true
+          fi
+
+          if [[ -z "$DH_NS_VAR" && -n "$DH_USER_SECRET" ]]; then
+            DH_NS="$DH_USER_SECRET"
+          else
+            DH_NS="$DH_NS_VAR"
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "minor=$MINOR"
+            echo "namespace=$DH_NS"
+            echo "push_latest=$PUSH_LATEST"
+          } >> "$GITHUB_OUTPUT"
+          echo "Namespace: ${DH_NS:-<login>} | version: $VERSION | minor: $MINOR | push_latest: $PUSH_LATEST"
+
+  verify-source:
+    name: Gate — backend race tests, OpenAPI and Compose configs
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: musicbox
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: musicbox
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U musicbox -d musicbox"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MUSICBOX_TEST_DATABASE_URL: postgres://musicbox:postgres@localhost:5432/musicbox?sslmode=disable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Install ffmpeg and PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-yaml
+
+      - name: Backend vet and race tests (PostgreSQL 16)
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: OpenAPI strict parity (sequential — after go test)
+        run: python3 scripts/verify-openapi.py --include-infra --strict-param-names --strict-security
+
+      - name: Validate both Docker Compose files with Compose v2
+        run: |
+          set -euo pipefail
+          ./scripts/init-env.sh --dir /tmp/mb-hub-check --music-path /tmp/mb-hub-music --port 18080 --admin-user hubcheck
+          DOCKERHUB_USERNAME=ci_test_namespace docker compose -f docker-compose.hub.yml --env-file /tmp/mb-hub-check/.env config --quiet
+          echo "docker-compose.yml and docker-compose.hub.yml both pass 'docker compose config'."
+
+  push-images:
+    name: Build and push Docker Hub image (${{ matrix.component }})
+    needs: [prepare, verify-source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: backend
+            dockerfile: deploy/docker/Dockerfile.backend
+          - component: web
+            dockerfile: deploy/docker/Dockerfile.web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU (for linux/arm64 web build)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Docker Hub credentials are configured
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DH_USER" || -z "$DH_TOKEN" ]]; then
+            echo "::error::GitHub secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are required for Docker Hub push."
+            exit 1
+          fi
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Compute component tags and OCI labels
+        id: meta
+        env:
+          DH_NS: ${{ needs.prepare.outputs.namespace }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MINOR: ${{ needs.prepare.outputs.minor }}
+          PUSH_LATEST: ${{ needs.prepare.outputs.push_latest }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          set -euo pipefail
+          IMG="${DH_NS}/musicbox"
+          TAGS="${IMG}:${COMPONENT}-${VERSION}"
+          if [[ -n "$MINOR" && "$MINOR" != "$VERSION" ]]; then
+            TAGS="${TAGS}
+          ${IMG}:${COMPONENT}-${MINOR}"
+          fi
+          if [[ "$PUSH_LATEST" == "true" ]]; then
+            TAGS="${TAGS}
+          ${IMG}:${COMPONENT}-latest"
+          fi
+
+          LABELS="org.opencontainers.image.title=MusicBox ${COMPONENT}
+          org.opencontainers.image.version=${VERSION}
+          org.opencontainers.image.revision=${GITHUB_SHA}
+          org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}
+          org.opencontainers.image.licenses=MIT"
+
+          {
+            echo "image=$IMG"
+            echo "tags<<EOF"
+            printf '%s\n' "$TAGS"
+            echo "EOF"
+            echo "labels<<EOF"
+            printf '%s\n' "$LABELS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Will push tags for ${COMPONENT}:"
+          printf '%s\n' "$TAGS"
+
+      - name: Build and push multi-arch image to Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+          cache-from: type=gha,scope=hub-${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=hub-${{ matrix.component }}
+
+      - name: Verify pushed multi-arch manifest on Docker Hub
+        env:
+          IMAGE_REF: ${{ steps.meta.outputs.image }}:${{ matrix.component }}-${{ needs.prepare.outputs.version }}
+        run: |
+          python3 - "$IMAGE_REF" <<'PY'
+          import json, subprocess, sys, time
+
+          ref = sys.argv[1]
+          required = {('linux', 'amd64'), ('linux', 'arm64')}
+          last_err = ''
+          for attempt in range(8):
+              try:
+                  raw = subprocess.check_output(
+                      ['docker', 'buildx', 'imagetools', 'inspect', ref, '--raw'],
+                      stderr=subprocess.STDOUT, text=True, timeout=60,
+                  )
+                  data = json.loads(raw)
+                  platforms = set()
+                  for m in data.get('manifests', []):
+                      p = m.get('platform') or {}
+                      os_name, arch = p.get('os'), p.get('architecture')
+                      # Skip attestation manifests (platform unknown/unknown).
+                      if os_name and os_name != 'unknown' and arch and arch != 'unknown':
+                          platforms.add((os_name, arch))
+                  if required.issubset(platforms):
+                      print(f'OK {ref} exposes multi-arch platforms: {sorted(platforms)}')
+                      break
+                  last_err = f'expected platforms {sorted(required)}, got {sorted(platforms)}'
+              except Exception as exc:
+                  last_err = str(exc)[:300]
+              print(f'Attempt {attempt + 1}/8 not ready: {last_err}', flush=True)
+              time.sleep(5)
+          else:
+              raise SystemExit(f'Multi-arch verification failed for {ref}: {last_err}')
+          PY

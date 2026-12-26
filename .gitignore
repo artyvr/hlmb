@@ -1,0 +1,55 @@
+# Environment / local config
+.env
+.env.*
+!.env.example
+!.env.hub.example
+*.local
+/config/
+
+# Runtime data
+/data/
+/logs/
+/music/
+/backups/
+
+# Build artifacts
+/backend/bin/
+/backend/musicbox
+/backend/coverage.out
+/web/dist/
+/web/node_modules/
+/web/tsconfig.tsbuildinfo
+/coverage/
+/release-assets/
+/release-staging/
+
+# Flutter / Dart
+/clients/flutter/build/
+/clients/flutter/.dart_tool/
+/clients/flutter/.flutter-plugins
+/clients/flutter/.flutter-plugins-dependencies
+/clients/flutter/.packages
+**/local.properties
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Test / coverage / browser tooling
+__pycache__/
+*.py[cod]
+coverage.out
+*.coverprofile
+/coverage/
+.playwright-cli/
+/test-results/
+/playwright-report/
+
+# Editor / OS / toolchains
+.idea/
+.vscode/
+.DS_Store
+*.swp
+/.toolchains/
+/tmp/

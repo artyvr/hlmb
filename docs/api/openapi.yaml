@@ -1,0 +1,2406 @@
+openapi: 3.1.0
+info:
+  title: MusicBox API
+  version: 1.0.0
+  description: 'Self-hosted multi-user music streaming REST and WebSocket API (v1.0). Base URL for versioned paths is /api/v1;
+    operational endpoints /healthz, /readyz, /metrics live at server root. Authentication: JWT Bearer access tokens (short-lived,
+    checked against live session/user state) or, on stream endpoints only, short-lived session-bound HMAC stream tokens (?token=)
+    issued via POST /tracks/{id}/stream-token. Errors use a uniform JSON envelope {"error":{"code","message","details?"}}.'
+servers:
+- url: /api/v1
+  description: Versioned API base (use relative paths below)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    streamToken:
+      type: apiKey
+      in: query
+      name: token
+      description: Short-lived session-bound HMAC stream token from POST /tracks/{id}/stream-token (stream endpoints only).
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details: {}
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+          enum:
+          - admin
+          - user
+        is_active:
+          type: boolean
+        settings: {}
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AuthResult:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+        expires_in:
+          type: integer
+        session_id:
+          type: string
+          format: uuid
+        user:
+          $ref: '#/components/schemas/User'
+    Track:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        artist:
+          type: string
+        album:
+          type: string
+        album_artist:
+          type: string
+        album_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        year:
+          type:
+          - integer
+          - 'null'
+        genre:
+          type: string
+        duration_ms:
+          type: integer
+        codec:
+          type: string
+        format:
+          type: string
+        bitrate_kbps:
+          type:
+          - integer
+          - 'null'
+        sample_rate_hz:
+          type:
+          - integer
+          - 'null'
+        bit_depth:
+          type:
+          - integer
+          - 'null'
+        channels:
+          type:
+          - integer
+          - 'null'
+        cover_path:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+        replaygain_track_gain:
+          type:
+          - number
+          - 'null'
+          format: float
+          description: ReplayGain track gain in dB (if tagged).
+        replaygain_album_gain:
+          type:
+          - number
+          - 'null'
+          format: float
+          description: ReplayGain album gain in dB (if tagged).
+      required:
+      - id
+      - title
+      - artist
+      - album
+      - album_artist
+      - genre
+      - duration_ms
+      - codec
+      - format
+      - added_at
+    Album:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        album_artist:
+          type: string
+        year:
+          type:
+          - integer
+          - 'null'
+        genre:
+          type: string
+        cover_path:
+          type: string
+        track_count:
+          type: integer
+    Artist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        album_count:
+          type: integer
+        track_count:
+          type: integer
+        cover_path:
+          type: string
+    TrackPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+        next_cursor:
+          type: string
+    AlbumPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        next_cursor:
+          type: string
+    ArtistPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+        next_cursor:
+          type: string
+    SearchResult:
+      type: object
+      properties:
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+    Playlist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        cover_path:
+          type: string
+        is_public:
+          type: boolean
+        share_token:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        track_count:
+          type: integer
+    Lyrics:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        track_id:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum:
+          - lrc
+          - elrc
+          - txt
+        content:
+          type: string
+        source:
+          type: string
+          enum:
+          - embedded
+          - file
+          - manual
+        language:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Validation error (invalid JSON/fields/filters)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Insufficient permissions or forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict (e.g. duplicate username, self-lockout, scan in progress)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+security:
+- bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags:
+      - auth
+      security: []
+      summary: Log in and issue token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                device_name:
+                  type: string
+      responses:
+        '200':
+          description: Token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Rate limited
+  /auth/register:
+    post:
+      tags:
+      - auth
+      security: []
+      summary: Register (when enabled)
+      responses:
+        '201':
+          description: Registered
+        '403':
+          description: Registration disabled
+  /auth/refresh:
+    post:
+      tags:
+      - auth
+      security: []
+      summary: Rotate refresh token
+      responses:
+        '200':
+          description: New token pair
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Revoke active session
+      responses:
+        '204':
+          description: Logged out
+      security:
+      - bearerAuth: []
+  /auth/change-password:
+    post:
+      tags:
+      - auth
+      summary: Change password and revoke sessions
+      responses:
+        '204':
+          description: Changed
+      security:
+      - bearerAuth: []
+  /users/me:
+    get:
+      tags:
+      - users
+      summary: Current user
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+      description: '`settings` is shallow-merged into existing settings JSONB (top-level keys, max 64 KiB). Publishes targeted
+        WS event `user.settings.updated` to this user sessions only.'
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - users
+      summary: Update display name or settings
+      responses:
+        '200':
+          description: Updated user
+      description: '`settings` is shallow-merged into existing settings JSONB (top-level keys, max 64 KiB). Publishes targeted
+        WS event `user.settings.updated` to this user sessions only.'
+      security:
+      - bearerAuth: []
+  /users/me/sessions:
+    get:
+      tags:
+      - users
+      summary: Own sessions
+      responses:
+        '200':
+          description: Session list
+      security:
+      - bearerAuth: []
+  /users/me/sessions/{id}:
+    delete:
+      tags:
+      - users
+      summary: Revoke own session
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Revoked
+      security:
+      - bearerAuth: []
+  /covers/{name}:
+    get:
+      tags:
+      - catalog
+      security: []
+      summary: Cached cover image (unguessable SHA-256 content-hash URL)
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}\.(jpg|jpeg|png|webp|gif)$
+      responses:
+        '200':
+          description: Cover image bytes (immutable cache, CORP cross-origin, nosniff)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid cover name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Cover not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    head:
+      tags:
+      - catalog
+      security: []
+      summary: Headers for cached cover image
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Cover headers
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        '400':
+          description: Invalid cover name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Cover not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tracks:
+    get:
+      tags:
+      - catalog
+      summary: List active tracks
+      parameters:
+      - name: album_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: artist_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: genre
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      - name: q
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: Search text (FTS + trigram, NUL rejected)
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - added
+          - title
+          - year
+          - track
+          default: added
+      - name: order
+        in: query
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+        description: 'Defaults: desc for added/year, asc for title/track'
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Opaque base64url cursor bound to sort and order
+      responses:
+        '200':
+          description: Track page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      description: Cursor-paginated active tracks. `q` uses PostgreSQL FTS (simple config, exact+prefix tsquery) with escaped
+        trigram substring and an on-demand trigram typo fallback on empty first-page results.
+      security:
+      - bearerAuth: []
+  /tracks/{id}:
+    get:
+      tags:
+      - catalog
+      summary: Track detail
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Track
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Track'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /tracks/{id}/stream-token:
+    post:
+      tags:
+      - streaming
+      summary: Issue short-lived signed stream token
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Token and URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  url:
+                    type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /tracks/{id}/lyrics:
+    get:
+      tags:
+      - lyrics
+      summary: Get lyrics and parsed LRC lines
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Lyrics object with lines
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+    put:
+      tags:
+      - lyrics
+      summary: Store/update lyrics
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                format:
+                  type: string
+                  enum:
+                  - lrc
+                  - elrc
+                  - txt
+                content:
+                  type: string
+                source:
+                  type: string
+                  enum:
+                  - embedded
+                  - file
+                  - manual
+                language:
+                  type: string
+      responses:
+        '200':
+          description: Saved lyrics record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lyrics'
+        '400':
+          description: Invalid format (lrc|elrc|txt), source, content length or language
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      security:
+      - bearerAuth: []
+  /stream/{id}:
+    get:
+      tags:
+      - streaming
+      security:
+      - bearerAuth: []
+      - streamToken: []
+      summary: Stream audio (original or transcode) with HTTP Range and HEAD support
+      description: 'Accepts Authorization: Bearer <access JWT> OR ?token=<HMAC stream token>. Signed stream tokens are bound
+        to issuing session, user active state and track. Default quality=original streams file bytes without re-encoding.
+        `transcode` param overrides `quality`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: HMAC stream token (used when Authorization header is absent)
+      - name: quality
+        in: query
+        schema:
+          type: string
+          enum:
+          - original
+          - high
+          - medium
+          - low
+          - lossless
+          default: original
+        description: 'Preset: original=source file, high=MP3 320k, medium=MP3 192k, low=MP3 128k, lossless=FLAC'
+      - name: transcode
+        in: query
+        schema:
+          type: string
+          enum:
+          - mp3
+          - aac
+          - opus
+          - flac
+        description: Explicit transcode format (takes precedence over non-original quality)
+      - name: br
+        in: query
+        schema:
+          type: string
+          enum:
+          - 96k
+          - 128k
+          - 192k
+          - 256k
+          - 320k
+          default: 192k
+        description: Target audio bitrate for lossy transcodes (ignored for flac)
+      responses:
+        '200':
+          description: Full audio content (or transcode)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content (Range request)
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid quality, transcode profile, bitrate, or track id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing/invalid bearer token or stream token (also after session revoke/logout/password change)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Track not found, not active, missing file, or disabled library root
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '501':
+          description: Transcoding unavailable (ffmpeg not installed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: FFmpeg transcode failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Stream capacity or transcode concurrency limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    head:
+      tags:
+      - streaming
+      security:
+      - bearerAuth: []
+      - streamToken: []
+      summary: Stream metadata headers (supports Range)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: HMAC stream token (used when Authorization header is absent)
+      - name: quality
+        in: query
+        schema:
+          type: string
+          enum:
+          - original
+          - high
+          - medium
+          - low
+          - lossless
+          default: original
+        description: 'Preset: original=source file, high=MP3 320k, medium=MP3 192k, low=MP3 128k, lossless=FLAC'
+      - name: transcode
+        in: query
+        schema:
+          type: string
+          enum:
+          - mp3
+          - aac
+          - opus
+          - flac
+        description: Explicit transcode format (takes precedence over non-original quality)
+      - name: br
+        in: query
+        schema:
+          type: string
+          enum:
+          - 96k
+          - 128k
+          - 192k
+          - 256k
+          - 320k
+          default: 192k
+        description: Target audio bitrate for lossy transcodes (ignored for flac)
+      responses:
+        '200':
+          description: Full audio content (or transcode)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content (Range request)
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid quality, transcode profile, bitrate, or track id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing/invalid bearer token or stream token (also after session revoke/logout/password change)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Track not found, not active, missing file, or disabled library root
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '501':
+          description: Transcoding unavailable (ffmpeg not installed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: FFmpeg transcode failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Stream capacity or transcode concurrency limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tracks/{id}/stream:
+    get:
+      tags:
+      - streaming
+      security:
+      - bearerAuth: []
+      - streamToken: []
+      summary: Stream audio (original or transcode) with HTTP Range and HEAD support
+      description: 'Accepts Authorization: Bearer <access JWT> OR ?token=<HMAC stream token>. Signed stream tokens are bound
+        to issuing session, user active state and track. Default quality=original streams file bytes without re-encoding.
+        `transcode` param overrides `quality`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: HMAC stream token (used when Authorization header is absent)
+      - name: quality
+        in: query
+        schema:
+          type: string
+          enum:
+          - original
+          - high
+          - medium
+          - low
+          - lossless
+          default: original
+        description: 'Preset: original=source file, high=MP3 320k, medium=MP3 192k, low=MP3 128k, lossless=FLAC'
+      - name: transcode
+        in: query
+        schema:
+          type: string
+          enum:
+          - mp3
+          - aac
+          - opus
+          - flac
+        description: Explicit transcode format (takes precedence over non-original quality)
+      - name: br
+        in: query
+        schema:
+          type: string
+          enum:
+          - 96k
+          - 128k
+          - 192k
+          - 256k
+          - 320k
+          default: 192k
+        description: Target audio bitrate for lossy transcodes (ignored for flac)
+      responses:
+        '200':
+          description: Full audio content (or transcode)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content (Range request)
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid quality, transcode profile, bitrate, or track id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing/invalid bearer token or stream token (also after session revoke/logout/password change)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Track not found, not active, missing file, or disabled library root
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '501':
+          description: Transcoding unavailable (ffmpeg not installed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: FFmpeg transcode failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Stream capacity or transcode concurrency limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    head:
+      tags:
+      - streaming
+      security:
+      - bearerAuth: []
+      - streamToken: []
+      summary: Stream metadata headers (supports Range)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: HMAC stream token (used when Authorization header is absent)
+      - name: quality
+        in: query
+        schema:
+          type: string
+          enum:
+          - original
+          - high
+          - medium
+          - low
+          - lossless
+          default: original
+        description: 'Preset: original=source file, high=MP3 320k, medium=MP3 192k, low=MP3 128k, lossless=FLAC'
+      - name: transcode
+        in: query
+        schema:
+          type: string
+          enum:
+          - mp3
+          - aac
+          - opus
+          - flac
+        description: Explicit transcode format (takes precedence over non-original quality)
+      - name: br
+        in: query
+        schema:
+          type: string
+          enum:
+          - 96k
+          - 128k
+          - 192k
+          - 256k
+          - 320k
+          default: 192k
+        description: Target audio bitrate for lossy transcodes (ignored for flac)
+      responses:
+        '200':
+          description: Full audio content (or transcode)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content (Range request)
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid quality, transcode profile, bitrate, or track id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing/invalid bearer token or stream token (also after session revoke/logout/password change)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Track not found, not active, missing file, or disabled library root
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '501':
+          description: Transcoding unavailable (ffmpeg not installed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: FFmpeg transcode failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Stream capacity or transcode concurrency limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /albums:
+    get:
+      tags:
+      - catalog
+      summary: List albums
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Album page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlbumPage'
+      security:
+      - bearerAuth: []
+  /albums/{id}:
+    get:
+      tags:
+      - catalog
+      summary: Album detail with tracks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Album and tracks
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /artists:
+    get:
+      tags:
+      - catalog
+      summary: List artists
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Artist page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtistPage'
+      security:
+      - bearerAuth: []
+  /artists/{id}:
+    get:
+      tags:
+      - catalog
+      summary: Artist detail with albums and tracks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Artist
+          albums: null
+          tracks: null
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /genres:
+    get:
+      tags:
+      - catalog
+      summary: Distinct genres
+      responses:
+        '200':
+          description: Genre list
+      security:
+      - bearerAuth: []
+  /search:
+    get:
+      tags:
+      - search
+      summary: Categorized search (FTS + trigram)
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 50
+          default: 10
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+      security:
+      - bearerAuth: []
+  /playlists:
+    get:
+      tags:
+      - playlists
+      summary: Own and public playlists
+      responses:
+        '200':
+          description: Playlist list
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - playlists
+      summary: Create playlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                is_public:
+                  type: boolean
+      responses:
+        '201':
+          description: Created playlist
+        '400':
+          description: Invalid name/description (name trimmed 1..200 runes)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearerAuth: []
+  /playlists/{id}:
+    get:
+      tags:
+      - playlists
+      summary: Playlist detail and tracks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Playlist and tracks
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - playlists
+      summary: Update playlist (owner only)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Updated playlist
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - playlists
+      summary: Delete playlist (owner only)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+      security:
+      - bearerAuth: []
+  /playlists/{id}/tracks:
+    post:
+      tags:
+      - playlists
+      summary: Append track
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_id
+              properties:
+                track_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Added
+      security:
+      - bearerAuth: []
+  /playlists/{id}/tracks/{trackID}:
+    delete:
+      tags:
+      - playlists
+      summary: Remove track
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: trackID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed
+      security:
+      - bearerAuth: []
+  /playlists/{id}/reorder:
+    put:
+      tags:
+      - playlists
+      summary: Replace track order
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_ids
+              properties:
+                track_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          description: Reordered
+        '400':
+          description: track_ids must contain each current playlist track exactly once (no duplicates or foreign tracks)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /playlists/{id}/import:
+    post:
+      tags:
+      - playlists
+      summary: Import M3U/M3U8 body
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: Import result with added count
+      security:
+      - bearerAuth: []
+  /playlists/{id}/export:
+    get:
+      tags:
+      - playlists
+      summary: Export M3U8
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Playlist file
+      security:
+      - bearerAuth: []
+  /playlists/{id}/share:
+    post:
+      tags:
+      - playlists
+      summary: Enable/disable share token
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - enable
+              properties:
+                enable:
+                  type: boolean
+      responses:
+        '200':
+          description: Share token
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - playlists
+      summary: Disable share token (owner only)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Share token cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  share_token:
+                    type: 'null'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+  /favorites:
+    get:
+      tags:
+      - favorites
+      summary: List favorites
+      parameters:
+      - name: type
+        in: query
+        schema:
+          type: string
+          enum:
+          - track
+          - album
+          - artist
+      responses:
+        '200':
+          description: Favorite list
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - favorites
+      summary: Add favorite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - item_type
+              - item_id
+              properties:
+                item_type:
+                  type: string
+                  enum:
+                  - track
+                  - album
+                  - artist
+                item_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Added
+        '404':
+          description: Favorite target item not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearerAuth: []
+  /favorites/{type}/{id}:
+    delete:
+      tags:
+      - favorites
+      summary: Remove favorite
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - track
+          - album
+          - artist
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed
+      security:
+      - bearerAuth: []
+  /history:
+    get:
+      tags:
+      - history
+      summary: Play history
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: History entries
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - history
+      summary: Clear history
+      responses:
+        '204':
+          description: Cleared
+      security:
+      - bearerAuth: []
+  /history/played:
+    post:
+      tags:
+      - history
+      summary: Record a play
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_id
+              properties:
+                track_id:
+                  type: string
+                  format: uuid
+                duration_played_ms:
+                  type: integer
+                device:
+                  type: string
+      responses:
+        '204':
+          description: Recorded
+        '400':
+          description: Invalid track_id, duration_played_ms (0..86400000) or device length
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearerAuth: []
+  /stats/top-tracks:
+    get:
+      tags:
+      - stats
+      summary: Most-played tracks
+      parameters:
+      - name: period
+        in: query
+        schema:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - all
+          default: all
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Top tracks
+      security:
+      - bearerAuth: []
+  /stats/top-albums:
+    get:
+      tags:
+      - stats
+      summary: Most-played albums
+      parameters:
+      - name: period
+        in: query
+        schema:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - all
+          default: all
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Top albums
+      security:
+      - bearerAuth: []
+  /stats/top-artists:
+    get:
+      tags:
+      - stats
+      summary: Most-played artists
+      parameters:
+      - name: period
+        in: query
+        schema:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - all
+          default: all
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Top artists
+      security:
+      - bearerAuth: []
+  /ws:
+    get:
+      tags:
+      - websocket
+      summary: Authenticated WebSocket event stream
+      parameters:
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: Short-lived JWT access token
+      - name: token
+        in: query
+        schema:
+          type: string
+        description: Access JWT when Authorization header cannot be set
+      responses:
+        '101':
+          description: Switching protocols
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      description: 'Auth via Authorization: Bearer or ?token=<access JWT> (query token only on /ws). Browser Origin must match
+        MUSICBOX_CORS_ORIGINS (or same origin when unset). Events: global library.scan.started/completed/finished/failed,
+        library.root.updated (no server paths), library.track.*; user-targeted favorites.updated, playlist.updated, user.settings.updated.
+        Heartbeat ping/pong; closes on session revoke.'
+      security:
+      - bearerAuth: []
+  /admin/stats:
+    get:
+      tags:
+      - admin
+      summary: Dashboard aggregates (users, sessions, library counts, cache size, active streams and WebSocket clients)
+      responses:
+        '200':
+          description: Dashboard stats
+        '403':
+          description: Admin role required
+      security:
+      - bearerAuth: []
+  /admin/settings:
+    get:
+      tags:
+      - admin
+      summary: Active non-secret runtime configuration
+      responses:
+        '200':
+          description: Runtime settings
+        '403':
+          description: Admin role required
+      security:
+      - bearerAuth: []
+  /admin/logs:
+    get:
+      tags:
+      - admin
+      summary: Most recent in-memory structured log entries (newest first)
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 200
+      responses:
+        '200':
+          description: Log entries
+        '400':
+          description: Invalid limit
+        '403':
+          description: Admin role required
+      security:
+      - bearerAuth: []
+  /admin/users:
+    get:
+      tags:
+      - admin
+      summary: Paginated user list
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: User page
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - admin
+      summary: Create user
+      responses:
+        '201':
+          description: Created user
+      security:
+      - bearerAuth: []
+  /admin/users/{id}:
+    get:
+      tags:
+      - admin
+      summary: Get user
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: User
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - admin
+      summary: Update user (display_name, role, is_active)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Updated user
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - admin
+      summary: Delete user
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+      security:
+      - bearerAuth: []
+  /admin/users/{id}/reset-password:
+    post:
+      tags:
+      - admin
+      summary: Reset user password and revoke sessions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Reset
+      security:
+      - bearerAuth: []
+  /admin/sessions:
+    get:
+      tags:
+      - admin
+      summary: All active sessions
+      responses:
+        '200':
+          description: Session list
+      security:
+      - bearerAuth: []
+  /admin/sessions/{id}:
+    delete:
+      tags:
+      - admin
+      summary: Revoke any session
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Revoked
+      security:
+      - bearerAuth: []
+  /admin/library/roots:
+    get:
+      tags:
+      - admin
+      summary: List library roots
+      responses:
+        '200':
+          description: Root list
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - admin
+      summary: Add library root
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              properties:
+                path:
+                  type: string
+                label:
+                  type: string
+                is_enabled:
+                  type: boolean
+      responses:
+        '201':
+          description: Created root
+      security:
+      - bearerAuth: []
+  /admin/library/roots/{id}:
+    patch:
+      tags:
+      - admin
+      summary: Update root label or enabled state
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Updated root
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - admin
+      summary: Remove root
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed
+      security:
+      - bearerAuth: []
+  /admin/library/scan:
+    post:
+      tags:
+      - admin
+      summary: Run a synchronous library scan (all enabled roots or one root)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                root_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Scan completed
+        '409':
+          description: Scan in progress
+      security:
+      - bearerAuth: []
+  /admin/library/scan/status:
+    get:
+      tags:
+      - admin
+      summary: Scan status and last run
+      responses:
+        '200':
+          description: Status
+      security:
+      - bearerAuth: []
+  /admin/library/scan/runs:
+    get:
+      tags:
+      - admin
+      summary: Scan run history
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: Run list
+      security:
+      - bearerAuth: []
+  /admin/library/scan/runs/{id}/errors:
+    get:
+      tags:
+      - admin
+      summary: Errors recorded for a scan run
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Error list
+      security:
+      - bearerAuth: []
+  /admin/library/stats:
+    get:
+      tags:
+      - admin
+      summary: Library counts
+      responses:
+        '200':
+          description: Stats
+      security:
+      - bearerAuth: []
+  /admin/library/tracks:
+    get:
+      tags:
+      - admin
+      summary: List all indexed tracks (including missing/deleted)
+      responses:
+        '200':
+          description: Track list
+      security:
+      - bearerAuth: []
+  /admin/library/tracks/{id}/metadata:
+    patch:
+      tags:
+      - admin
+      summary: Override extracted track metadata
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Track with override applied
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - admin
+      summary: Reset manual metadata override
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Reset
+      security:
+      - bearerAuth: []
+  /healthz:
+    servers:
+    - url: /
+    get:
+      tags:
+      - system
+      security: []
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                required:
+                - status
+  /readyz:
+    servers:
+    - url: /
+    get:
+      tags:
+      - system
+      security: []
+      summary: Readiness probe (database check)
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  checks:
+                    type: object
+                    additionalProperties:
+                      type: string
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                type: object
+  /metrics:
+    servers:
+    - url: /
+    get:
+      tags:
+      - system
+      security: []
+      summary: Prometheus metrics (internal only; not proxied by public Nginx)
+      description: Exposed on the backend container port for internal scraping. Public Nginx intentionally does not proxy
+        this endpoint.
+      responses:
+        '200':
+          description: Prometheus text exposition
+          content:
+            text/plain:
+              schema:
+                type: string
+  /playlists/{id}/tracks/order:
+    put:
+      tags:
+      - playlists
+      summary: Replace track order (alias of /playlists/{id}/reorder)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_ids
+              properties:
+                track_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          description: Reordered
+        '400':
+          description: track_ids must contain each current playlist track exactly once (no duplicates or foreign tracks)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      security:
+      - bearerAuth: []
