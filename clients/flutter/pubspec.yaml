@@ -22,7 +22,7 @@ dependencies:
   media_kit_libs_windows_audio: ^1.0.9
   # Pure-Dart D-Bus client used for Linux MPRIS desktop media controls.
   dbus: ^0.8.1
-  flutter_secure_storage: ^9.2.4
+  flutter_secure_storage: ^11.2.0
   shared_preferences: ^2.3.3
   web_socket_channel: ^3.0.3
   path_provider: ^2.1.5
