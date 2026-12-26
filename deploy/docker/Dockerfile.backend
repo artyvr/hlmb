@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # Optional cross-compilation targets (populated automatically by BuildKit on
 # multi-arch builds; fall back to builder's native go env on classic builders).
