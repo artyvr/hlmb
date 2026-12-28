@@ -209,7 +209,11 @@ jobs:
 
   flutter-ios:
     name: Flutter iOS release build (native macOS runner, no codesign)
-    runs-on: macos-latest
+    # macos-latest currently maps to arm64 macos-26 whose hosted pool starves and
+    # cancels jobs after ~10 min in queue ("not acquired by Runner"). Use the Intel
+    # macos-26 pool (same macOS 26 / Xcode 26 image): --no-codesign cross-compiles
+    # the iOS arm64 binary fine and runners are acquired reliably.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     defaults:
       run:
