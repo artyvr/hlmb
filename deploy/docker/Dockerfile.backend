@@ -2,6 +2,11 @@
 
 FROM golang:1.27-alpine AS builder
 
+# Official golang images default to GOTOOLCHAIN=local, which breaks `docker build`
+# whenever Dependabot (or a contributor) raises the `go` directive in backend/go.mod
+# to a newer patch/minor toolchain. Allow automatic toolchain download via GOPROXY.
+ENV GOTOOLCHAIN=auto
+
 # Optional cross-compilation targets (populated automatically by BuildKit on
 # multi-arch builds; fall back to builder's native go env on classic builders).
 ARG TARGETOS=
