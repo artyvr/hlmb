@@ -49,7 +49,7 @@ describe('FavoritesPage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText('Tracks (1)');
+    await screen.findByText('Треки (1)');
     expect(screen.getByText('First Song')).toBeInTheDocument();
 
     const listenersAfterMount = addListenerSpy.mock.calls.filter(([t]) => t === 'musicbox:event').length;
@@ -67,12 +67,12 @@ describe('FavoritesPage', () => {
     // Re-renders must NOT accumulate render-body WS subscriptions.
     expect(addListenerSpy.mock.calls.filter(([t]) => t === 'musicbox:event').length).toBe(listenersAfterMount);
 
-    fireEvent.click(screen.getByRole('tab', { name: /Albums/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Альбомы/ }));
     expect(screen.getAllByRole('link', { name: 'Album One' }).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Unfavorite album Album One' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать альбом из избранного: Album One' }));
     await waitFor(() => expect(api.removeFavorite).toHaveBeenCalledWith('album', album.id));
 
-    fireEvent.click(screen.getByRole('tab', { name: /Artists/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Исполнители/ }));
     expect(screen.getAllByRole('link', { name: 'Band A' }).length).toBeGreaterThan(0);
   });
 });

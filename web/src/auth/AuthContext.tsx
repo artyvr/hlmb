@@ -224,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     await api.changePassword(currentPassword, newPassword);
     // Backend revokes ALL sessions (including this one) on password change.
-    signOutLocal('Password changed. Please sign in again.');
+    signOutLocal('Пароль изменён. Войдите снова.');
   }, [signOutLocal]);
 
   const value = useMemo<AuthContextValue>(

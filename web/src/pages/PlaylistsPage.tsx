@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { Icon } from '../components/Icon';
 import { useEventRefresh } from '../ws/useEvents';
 import { useAsync } from '../utils/useAsync';
+import { tracksCount } from '../utils/i18n';
 
 export function PlaylistsPage() {
   const { user } = useAuth();
@@ -13,6 +15,7 @@ export function PlaylistsPage() {
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeErr, setNoticeErr] = useState(false);
 
   useEventRefresh((event) => event.type.startsWith('playlist.'), reload, 300);
 
@@ -25,10 +28,12 @@ export function PlaylistsPage() {
       setDescription('');
       setIsPublic(false);
       setCreating(false);
-      setNotice('Playlist created');
+      setNoticeErr(false);
+      setNotice('Плейлист создан');
       reload();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not create playlist');
+      setNoticeErr(true);
+      setNotice(err instanceof Error ? err.message : 'Не удалось создать плейлист');
     }
   };
 
@@ -36,53 +41,63 @@ export function PlaylistsPage() {
   return (
     <div className="content">
       <div className="section-header">
-        <h1>Playlists</h1>
+        <h1>Плейлисты</h1>
         <div className="spacer" />
-        <button className="btn primary" onClick={() => setCreating((v) => !v)}>＋ New playlist</button>
+        <button className="btn primary" onClick={() => setCreating((v) => !v)}>
+          <Icon name="plus" size={16} /> Новый плейлист
+        </button>
       </div>
-      {notice && <div className="success-banner" role="status">{notice}</div>}
+
+      {notice && <div className={noticeErr ? 'error-banner' : 'success-banner'} role={noticeErr ? 'alert' : 'status'}>{notice}</div>}
       {error && <div className="error-banner" role="alert">{error}</div>}
+
       {creating && (
-        <form className="card" style={{ marginBottom: 20, maxWidth: 500 }} onSubmit={(e) => void create(e)}>
+        <form className="card" style={{ marginBottom: 20, maxWidth: 520 }} onSubmit={(e) => void create(e)}>
           <div className="field">
-            <label className="label" htmlFor="new-playlist-name">Name</label>
+            <label className="label" htmlFor="new-playlist-name">Название</label>
             <input id="new-playlist-name" className="input" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="field">
-            <label className="label" htmlFor="new-playlist-desc">Description</label>
+            <label className="label" htmlFor="new-playlist-desc">Описание</label>
             <input id="new-playlist-desc" className="input" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <label className="row" style={{ marginBottom: 14 }}>
             <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-            <span>Public (visible to other users)</span>
+            <span>Публичный (виден другим пользователям)</span>
           </label>
-          <button className="btn primary" type="submit">Create</button>
+          <div className="row">
+            <button className="btn primary" type="submit">Создать плейлист</button>
+            <button className="btn ghost" type="button" onClick={() => setCreating(false)}>Отмена</button>
+          </div>
         </form>
       )}
-      {loading && !data ? <div className="center-state">Loading…</div> : items.length ? (
+
+      {loading && !data ? <div className="center-state">Загрузка…</div> : items.length ? (
         <div className="grid wide">
           {items.map((p) => (
-            <div className="card" key={p.id}>
-              <Link to={`/playlists/${p.id}`} className="card-title" style={{ fontSize: 17 }}>{p.name}</Link>
-              <div className="card-sub">{p.description || 'No description'}</div>
-              <div className="card-sub" style={{ marginTop: 8 }}>
-                {p.track_count} tracks · {p.is_public ? 'Public' : 'Private'}{p.share_token ? ' · Shared' : ''}
+            <div className="card" key={p.id} data-card="true">
+              <Link to={`/playlists/${p.id}`} className="card-title" style={{ fontSize: 16 }} title={p.name}>{p.name}</Link>
+              <div className="card-sub" title={p.description || undefined}>{p.description || 'Без описания'}</div>
+              <div className="card-sub" style={{ marginTop: 6 }} title={p.is_public ? 'Публичный' : 'Приватный'}>
+                {tracksCount(p.track_count)} · {p.is_public ? 'Публичный' : 'Приватный'}{p.share_token ? ' · Общий доступ' : ''}
               </div>
-              <div className="row" style={{ marginTop: 12 }}>
-                <Link className="btn small" to={`/playlists/${p.id}`}>Open</Link>
+              <div className="card-actions" style={{ marginTop: 'auto' }}>
+                <Link className="btn small" to={`/playlists/${p.id}`}>Открыть</Link>
                 {user?.id === p.owner_id && (
                   <button className="btn small danger" onClick={() => {
-                    if (window.confirm(`Delete playlist "${p.name}"?`)) {
+                    if (window.confirm(`Удалить плейлист «${p.name}»?`)) {
                       void api.deletePlaylist(p.id).then(reload);
                     }
-                  }}>Delete</button>
+                  }}>
+                    <Icon name="trash" size={13} /> Удалить
+                  </button>
                 )}
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="empty-state">No playlists yet. Create one to collect your favorite tracks.</div>
+        <div className="empty-state">Плейлистов пока нет. Создайте первый плейлист, чтобы собрать любимые треки.</div>
       )}
     </div>
   );

@@ -13,6 +13,7 @@ import '../core/audio/audio_backend_factory.dart';
 import '../core/audio/just_audio_backend.dart';
 import '../core/capability.dart';
 import '../core/eq_controller.dart';
+import '../ui/theme.dart';
 import '../core/media_controls/desktop_media_controls.dart';
 import '../core/media_controls/desktop_media_controls_factory.dart';
 import '../core/models.dart';
@@ -164,13 +165,14 @@ class PlayerController extends ChangeNotifier {
   bool get settingsHydrated => _settingsHydrated;
 
   Future<void> init() async {
+    catppuccinFlavorNotifier.addListener(_onThemeFlavorChanged);
     if (_inited || _disposed) return;
     _inited = true;
 
     try {
       await _backend.init();
     } catch (e) {
-      _error = 'Audio engine unavailable: ${_sanitizeError(e)}';
+      _error = 'Аудиодвижок недоступен: ${_sanitizeError(e)}';
       _notify();
       return;
     }
@@ -235,7 +237,7 @@ class PlayerController extends ChangeNotifier {
                     config: const AudioServiceConfig(
                       androidNotificationChannelId:
                           'com.musicbox.channel.audio',
-                      androidNotificationChannelName: 'MusicBox playback',
+                      androidNotificationChannelName: 'Воспроизведение MusicBox',
                       androidNotificationOngoing: true,
                       androidStopForegroundOnPause: true,
                     ),
@@ -473,7 +475,7 @@ class PlayerController extends ChangeNotifier {
             useFallbackTranscode: true, initialPosition: initialPosition);
         return;
       }
-      _error = 'Unable to play ${track.displayTitle()} (${_sanitizeError(e)})';
+      _error = 'Не удалось воспроизвести ${track.displayTitle()} (${_sanitizeError(e)})';
       _playing = false;
       _buffering = false;
       _publishMediaState();
@@ -846,7 +848,7 @@ class PlayerController extends ChangeNotifier {
       });
       return;
     }
-    _error = 'Playback error: ${_sanitizeError(error)}';
+    _error = 'Ошибка воспроизведения: ${_sanitizeError(error)}';
     _playing = false;
     _buffering = false;
     _publishMediaState();
@@ -978,6 +980,10 @@ class PlayerController extends ChangeNotifier {
       await _eq.applySettings(s['eq']);
     }
 
+    if (s['theme'] is String) {
+      await applyThemeFlavorFromServer(s['theme']);
+    }
+
     if (reloadQuality && current != null) {
       await _loadCurrent(initialPosition: _position);
     } else {
@@ -987,6 +993,7 @@ class PlayerController extends ChangeNotifier {
 
   Map<String, dynamic> _outboundSettingsPayload() {
     final payload = <String, dynamic>{
+      'theme': catppuccinFlavorNotifier.value.storageKey,
       'volume': double.parse(_volume.toStringAsFixed(3)),
       'quality': _transcode ?? 'original',
       'eq': _eq.toSettingsMap(),
@@ -1090,6 +1097,9 @@ class PlayerController extends ChangeNotifier {
       if (bands != null) normEq['bands'] = bands;
       out['eq'] = normEq;
     }
+    if (raw['theme'] is String) {
+      out['theme'] = normalizeCatppuccinFlavor(raw['theme']).storageKey;
+    }
     return out;
   }
 
@@ -1118,6 +1128,10 @@ class PlayerController extends ChangeNotifier {
     }
 
     return jsonEncode(sort(value));
+  }
+
+  void _onThemeFlavorChanged() {
+    _scheduleSettingsPush();
   }
 
   void _scheduleSettingsPush() {
@@ -1257,6 +1271,7 @@ class PlayerController extends ChangeNotifier {
     _disposed = true;
     _playRequestId++;
     _settingsPushTimer?.cancel();
+    catppuccinFlavorNotifier.removeListener(_onThemeFlavorChanged);
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }

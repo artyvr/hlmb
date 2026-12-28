@@ -74,7 +74,7 @@ void main() {
 
     app.main();
     await _waitForAny(
-      [find.text('Sign in'), find.textContaining('Welcome back, ')],
+      [find.text('Войти'), find.textContaining('С возвращением')],
       tester,
       timeout: const Duration(seconds: 20),
     );
@@ -83,14 +83,14 @@ void main() {
     final container = ProviderScope.containerOf(appContext, listen: false);
 
     // If a previous run left a restored session, sign out first for a clean flow.
-    if (find.text('Sign in').evaluate().isEmpty) {
-      await _tapPrimarySection(tester, 'Settings');
-      await _waitFor(find.text('Sign out'), tester,
+    if (find.text('Войти').evaluate().isEmpty) {
+      await _tapPrimarySection(tester, 'Настройки');
+      await _waitFor(find.text('Выйти из аккаунта'), tester,
           timeout: const Duration(seconds: 10));
-      await tester.ensureVisible(find.text('Sign out'));
+      await tester.ensureVisible(find.text('Выйти из аккаунта'));
       await tester.pump(const Duration(milliseconds: 200));
-      await tester.tap(find.text('Sign out'));
-      await _waitFor(find.text('Sign in'), tester);
+      await tester.tap(find.text('Выйти из аккаунта'));
+      await _waitFor(find.text('Войти'), tester);
     } else {
       expect(find.text('MusicBox'), findsWidgets);
     }
@@ -104,18 +104,18 @@ void main() {
     }
 
     // Configure server URL and credentials on LoginScreen.
-    await tester.tap(find.textContaining('Server: '));
+    await tester.tap(find.textContaining('Сервер: '));
     await tester.pump(const Duration(milliseconds: 300));
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(3));
     await tester.enterText(fields.at(0), username);
     await tester.enterText(fields.at(1), password);
     await tester.enterText(fields.at(2), base);
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Войти'));
 
-    await _waitFor(find.textContaining('Welcome back, '), tester,
+    await _waitFor(find.textContaining('С возвращением'), tester,
         timeout: const Duration(seconds: 20));
-    await _waitFor(find.text('Play recent'), tester);
+    await _waitFor(find.text('Включить все'), tester);
     expect(container.read(playerProvider).current, isNull,
         reason: 'No track selected before starting playback');
 
@@ -124,7 +124,7 @@ void main() {
     expect(hasRail || hasBar, isTrue,
         reason:
             'Either NavigationRail (wide) or NavigationBar (narrow) must be present');
-    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('Недавно добавленные'), findsOneWidget);
 
     // Choose a track dynamically from visible TrackTiles (prefer 'First Song' only if present).
     await _waitFor(find.byType(TrackTile), tester,
@@ -164,9 +164,9 @@ void main() {
 
     // Open Now Playing and exercise queue / shuffle / tabs.
     await tester.tap(find.byType(PlayerBar));
-    await _waitFor(find.text('Now playing'), tester,
+    await _waitFor(find.text('Сейчас играет'), tester,
         timeout: const Duration(seconds: 10));
-    final shuffleIcons = find.byIcon(Icons.shuffle).hitTestable();
+    final shuffleIcons = find.byIcon(Icons.shuffle_rounded).hitTestable();
     expect(shuffleIcons.evaluate().isNotEmpty, isTrue,
         reason: 'At least one hit-testable shuffle control must be on screen');
     final shuffleBefore = player.shuffleEnabled;
@@ -174,13 +174,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(player.shuffleEnabled, isNot(shuffleBefore),
         reason: 'Shuffle toggle must change real queue shuffle state');
-    final shuffleIcons2 = find.byIcon(Icons.shuffle).hitTestable();
+    final shuffleIcons2 = find.byIcon(Icons.shuffle_rounded).hitTestable();
     await tester.tap(shuffleIcons2.first); // restore
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Lyrics'));
+    await tester.tap(find.text('Текст'));
     await _waitForAny([
-      find.textContaining('No lyrics for this track'),
+      find.textContaining('текста пока нет'),
       find.byType(ListView),
     ], tester, timeout: const Duration(seconds: 10));
     await tester.pump(const Duration(milliseconds: 500));
@@ -192,28 +192,29 @@ void main() {
       // Non-fatal on harnesses without screenshot channel.
     }
 
-    await tester.tap(find.text('EQ'));
-    await _waitFor(find.text('Enable equalizer'), tester);
-    expect(find.text('Enable equalizer'), findsOneWidget);
+    await tester.tap(find.text('Эквалайзер'));
+    await _waitFor(find.text('Включить эквалайзер'), tester);
+    expect(find.text('Включить эквалайзер'), findsOneWidget);
 
-    await tester.tap(find.text('Player').first);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('Queue ('), findsOneWidget);
+    await tester.tap(find.text('Плеер').first);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 450));
+    await _scrollUntilBuilt(tester, find.textContaining('Очередь'));
+    expect(find.textContaining('Очередь'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Назад').first);
     await tester.pump(const Duration(milliseconds: 500));
 
     // Walk all primary sections flexibly (NavigationRail on wide, NavigationBar on narrow).
-    for (final label in ['Search', 'Library', 'Playlists', 'Settings']) {
+    for (final label in ['Поиск', 'Медиатека', 'Плейлисты', 'Настройки']) {
       await _tapPrimarySection(tester, label);
       await tester.pump(const Duration(milliseconds: 400));
     }
 
     // Settings is a lazy ListView on phone portrait: scroll its exact vertical ListView
     // until Sign out is built, then bring into view and tap.
-    final curPw = find.widgetWithText(TextField, 'Current password');
-    await _pumpUntilLive(tester, () => curPw.evaluate().isNotEmpty,
-        timeout: const Duration(seconds: 10));
+    final curPw = find.widgetWithText(TextField, 'Текущий пароль');
+    await _scrollUntilBuilt(tester, curPw);
     final sv = find
         .descendant(
             of: find
@@ -224,7 +225,7 @@ void main() {
             matching: find.byType(Scrollable))
         .first;
     final scrollState = tester.state<ScrollableState>(sv);
-    final signOutFinder = find.text('Sign out');
+    final signOutFinder = find.text('Выйти из аккаунта');
     bool foundSignOut = false;
     for (int step = 0; step < 60; step++) {
       if (signOutFinder.evaluate().isNotEmpty) {
@@ -242,7 +243,7 @@ void main() {
     await tester.ensureVisible(signOutFinder.last);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(signOutFinder.last);
-    await _waitFor(find.text('Sign in'), tester,
+    await _waitFor(find.text('Войти'), tester,
         timeout: const Duration(seconds: 15));
     expect(container.read(authProvider).status, AuthStatus.unauthenticated);
     expect(player.playing, isFalse,
@@ -261,6 +262,30 @@ Future<void> _pumpUntilLive(WidgetTester tester, bool Function() cond,
   }
   if (!cond()) {
     fail('Timed out after $timeout waiting for live async playback condition');
+  }
+}
+
+Future<void> _scrollUntilBuilt(WidgetTester tester, Finder target,
+    {int maxSteps = 80}) async {
+  final lists = find.byType(ListView, skipOffstage: true);
+  if (lists.evaluate().isEmpty) return;
+  final list = lists.last;
+  final sv = find
+      .descendant(of: list, matching: find.byType(Scrollable))
+      .first;
+  ScrollPosition pos() => tester.state<ScrollableState>(sv).position;
+  pos().jumpTo(0);
+  await tester.pump(const Duration(milliseconds: 100));
+  for (var i = 0; i < maxSteps; i++) {
+    if (target.evaluate().isNotEmpty) {
+      await tester.ensureVisible(target.first);
+      await tester.pump(const Duration(milliseconds: 150));
+      if (target.evaluate().isNotEmpty) return;
+    }
+    final p = pos();
+    if (p.pixels >= p.maxScrollExtent - 0.5) break;
+    p.jumpTo((p.pixels + 220).clamp(0.0, p.maxScrollExtent));
+    await tester.pump(const Duration(milliseconds: 120));
   }
 }
 

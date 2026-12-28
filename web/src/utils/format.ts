@@ -1,3 +1,5 @@
+import { pluralRu } from './i18n';
+
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return '0:00';
   return formatSeconds(Math.floor(ms / 1000));
@@ -15,13 +17,15 @@ export function formatSeconds(seconds: number): string {
 export function relativeTime(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
   if (!Number.isFinite(diff)) return '';
+  if (diff < 0) return 'только что';
   const min = Math.floor(diff / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min}m ago`;
+  if (min < 1) return 'только что';
+  if (min < 60) return `${min} ${pluralRu(min, 'минуту', 'минуты', 'минут')} назад`;
   const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return `${hours} ${pluralRu(hours, 'час', 'часа', 'часов')} назад`;
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  if (days < 31) return `${days} ${pluralRu(days, 'день', 'дня', 'дней')} назад`;
+  return formatDateTime(iso).split(',')[0];
 }
 
 export function initials(name: string): string {
@@ -34,8 +38,8 @@ export function initials(name: string): string {
 }
 
 export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 Б';
+  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   const value = bytes / Math.pow(1024, i);
   return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
@@ -54,7 +58,7 @@ export function formatDateTime(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-US', {
+  return d.toLocaleString('ru-RU', {
     year: 'numeric', month: 'short', day: '2-digit',
     hour: '2-digit', minute: '2-digit',
   });

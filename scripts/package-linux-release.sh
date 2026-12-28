@@ -56,29 +56,29 @@ WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 cat > "$WORK_DIR/README.txt" <<EOF
-MusicBox ${VERSION} — Linux desktop client (x86_64)
+MusicBox ${VERSION} — клиент для Linux (x86_64)
 
-This archive contains the complete Flutter Linux release bundle (libmpv/media_kit audio engine).
+Интерфейс на русском языке. Темы Catppuccin (Mocha, Macchiato, Frappé, Latte)
+выбираются в разделе «Настройки → Оформление» и синхронизируются с веб-версией.
 
-RUN FROM TARBALL
+ЗАПУСК ИЗ АРХИВА
   tar -xzf musicbox-${VERSION}-linux-${ARCH}.tar.gz
   cd musicbox-${VERSION}
   ./musicbox
 
-RUNTIME DEPENDENCIES (Debian / Ubuntu)
+ЗАВИСИМОСТИ ВО ВРЕМЯ ИСПОЛНЕНИЯ (Debian / Ubuntu)
   sudo apt update
   sudo apt install libgtk-3-0 libsecret-1-0 libegl1 libgles2 libmpv2 libgl1-mesa-dri
-  # On Ubuntu 22.04 use 'libmpv1' instead of 'libmpv2' if libmpv2 is unavailable:
-  #   sudo apt install libgtk-3-0 libsecret-1-0 libegl1 libgles2 libmpv1
+  # На Ubuntu 22.04 используйте libmpv1 вместо libmpv2, если libmpv2 недоступен.
 
-The .deb package in this release pulls runtime dependencies automatically via apt
-(sudo apt install ./musicbox_${VERSION}_${ARCH}.deb) and provides 'musicbox' in PATH.
+Пакет .deb устанавливает зависимости через apt (sudo apt install ./musicbox_${VERSION}_${ARCH}.deb),
+создаёт команду musicbox и ярлык в меню приложений с иконкой MusicBox.
 
-FIRST USE
-  Enter your MusicBox server URL in the Login screen (e.g. http://192.168.1.20:8080
-  or https://music.example.lan) — use the server origin without /api/v1 suffix.
-  Audio keys/tokens are stored in Secret Service keyring when available; otherwise
-  kept in memory only for the current run (secure by design).
+ПЕРВЫЙ ЗАПУСК
+  На экране «С возвращением» нажмите «Сервер: …» и укажите адрес сервера MusicBox
+  (например, http://192.168.50.51 или http://192.168.1.20:8080 — без суффикса /api/v1).
+  Ключи доступа хранятся в системном хранилище Secret Service, если оно доступно;
+  иначе — только в памяти текущего сеанса. Звук воспроизводится движком libmpv (media_kit).
 EOF
 
 # --- 1. Tarball (top-level folder musicbox-<VER>) ---
@@ -94,7 +94,11 @@ mv "$TARBALL.tmp" "$TARBALL"
 
 # --- 2. Debian package (.deb) ---
 DEB_ROOT="$WORK_DIR/deb"
-mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/musicbox" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications"
+mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/musicbox" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps"
+ICON_SRC="$BUNDLE_DIR/data/flutter_assets/assets/icon/app_icon.png"
+[[ -f "$ICON_SRC" ]] || die "bundled icon missing: $ICON_SRC"
+cp "$ICON_SRC" "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps/musicbox.png"
+cp "$ICON_SRC" "$PKG_ROOT/musicbox.png"
 cp -a "$BUNDLE_DIR/musicbox" "$BUNDLE_DIR/lib" "$BUNDLE_DIR/data" "$DEB_ROOT/opt/musicbox/"
 cp "$WORK_DIR/README.txt" "$DEB_ROOT/opt/musicbox/README.txt"
 
@@ -111,7 +115,9 @@ cat > "$DEB_ROOT/usr/share/applications/musicbox.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=MusicBox
-Comment=Self-hosted music streaming client
+Comment=Музыкальный плеер MusicBox (Catppuccin)
+Comment[ru]=Музыкальный плеер MusicBox (Catppuccin)
+Comment[en]=Self-hosted MusicBox music player
 Exec=musicbox
 Icon=musicbox
 Terminal=false

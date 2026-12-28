@@ -165,7 +165,7 @@ class LibraryController extends ChangeNotifier {
       if (artistPage != null) _artists = artistPage.items;
     } catch (e) {
       if (_disposed || gen != _refreshGeneration) return;
-      _error = e is ApiError ? e.message : 'Cannot load library';
+      _error = e is ApiError ? e.message : 'Не удалось загрузить медиатеку';
     } finally {
       if (!_disposed && gen == _refreshGeneration) {
         _loading = false;
@@ -222,7 +222,7 @@ class LibraryController extends ChangeNotifier {
       _error = null;
     } catch (e) {
       if (_disposed) return;
-      _error = e is ApiError ? e.message : 'Search failed';
+      _error = e is ApiError ? e.message : 'Не удалось выполнить поиск';
     }
     _notify();
   }
@@ -232,8 +232,10 @@ class LibraryController extends ChangeNotifier {
 
   Future<void> playShuffled(List<Track> tracks) => _player.playShuffled(tracks);
 
-  Future<Playlist> createPlaylist(String name) async {
-    final p = await _api.createPlaylist(name);
+  Future<Playlist> createPlaylist(String name,
+      {String? description, bool isPublic = false}) async {
+    final p = await _api.createPlaylist(name,
+        description: description, isPublic: isPublic);
     if (_disposed) return p;
     _playlists = [..._playlists, p];
     _notify();

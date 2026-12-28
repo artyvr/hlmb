@@ -20,6 +20,14 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
+# Put the system GCC unwinder (libgcc_s, _Unwind_RaiseException@@GCC_3.0) BEFORE
+# libflutter_linux_gtk.so in DT_NEEDED. libmpv loads libluajit (which links libgcc_s
+# and handles Lua pcall errors via _Unwind_RaiseException). If Flutter engine's
+# bundled LLVM unwinder is earlier in DT_NEEDED it interposes on libluajit's call
+# and segfaults on Lua errors. Resolving _Unwind_RaiseException from libgcc_s first
+# keeps libmpv's Lua scripts and pcall working normally. (Linux ELF only; Windows
+# uses SEH, not ELF _Unwind_RaiseException interposition.)
+target_link_libraries(${BINARY_NAME} PRIVATE "-Wl,--no-as-needed" "gcc_s" "-Wl,--as-needed")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 

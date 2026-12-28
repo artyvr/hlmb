@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/providers.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -54,8 +56,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } else {
       await auth.login(_username.text.trim(), _password.text);
     }
-    // AppShell (mounted on AuthStatus.authenticated) is the single owner of
-    // library.refresh() and library.connectWs() — do not connect twice here.
     if (mounted) {
       setState(() => _submitting = false);
     }
@@ -65,6 +65,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final scheme = Theme.of(context).colorScheme;
+    final ctp = catppuccinFlavorNotifier.value.palette;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -76,30 +77,53 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.library_music, size: 56, color: scheme.primary),
-                  const SizedBox(height: 12),
-                  Text('MusicBox',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  Text('Your self-hosted music, everywhere',
-                      textAlign: TextAlign.center,
+                  Row(
+                    children: [
+                      const MusicBoxLogo(size: 44),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text('MusicBox',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontWeight: FontWeight.w800)),
+                      ),
+                      IconButton(
+                        onPressed: () => toggleThemeFlavor(),
+                        tooltip: 'Переключить светлую и тёмную тему',
+                        icon: Icon(
+                            catppuccinFlavorNotifier.value.isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                            color: scheme.primary),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    _registering ? 'Создать аккаунт' : 'С возвращением',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('Ваша музыка на своём сервере — везде, где вы есть',
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium
                           ?.copyWith(color: scheme.outline)),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   TextFormField(
                     controller: _username,
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
-                        labelText: 'Username',
-                        prefixIcon: Icon(Icons.person_outline)),
+                        labelText: 'Имя пользователя',
+                        prefixIcon: Icon(Icons.person_outline_rounded)),
                     validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Enter your username'
+                        ? 'Введите имя пользователя'
                         : null,
                   ),
                   const SizedBox(height: 12),
@@ -107,10 +131,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     controller: _password,
                     obscureText: true,
                     decoration: const InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: Icon(Icons.lock_outline)),
+                        labelText: 'Пароль',
+                        prefixIcon: Icon(Icons.lock_outline_rounded)),
                     validator: (v) => (v == null || v.length < 4)
-                        ? 'Enter your password'
+                        ? 'Введите пароль'
                         : null,
                     onFieldSubmitted: (_) => _submit(),
                   ),
@@ -119,17 +143,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     TextFormField(
                       controller: _displayName,
                       decoration: const InputDecoration(
-                          labelText: 'Display name (optional)',
+                          labelText: 'Отображаемое имя (необязательно)',
                           prefixIcon: Icon(Icons.badge_outlined)),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  TextButton.icon(
+                  const SizedBox(height: 8),
+                  TextButton(
                     onPressed: () => setState(() => _showServer = !_showServer),
-                    icon: const Icon(Icons.dns_outlined, size: 18),
-                    label: Text(_showServer
-                        ? 'Hide server address'
-                        : 'Server: ${_serverUrl.text}'),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.dns_outlined, size: 18, color: scheme.primary),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _showServer
+                                ? 'Скрыть адрес сервера'
+                                : 'Сервер: ${_serverUrl.text}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   if (_showServer)
                     Padding(
@@ -137,9 +173,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: TextFormField(
                         controller: _serverUrl,
                         decoration: const InputDecoration(
-                          labelText: 'Server URL',
+                          labelText: 'Адрес сервера',
                           hintText: 'http://192.168.1.10:8080',
-                          prefixIcon: Icon(Icons.link),
+                          prefixIcon: Icon(Icons.link_rounded),
                         ),
                         keyboardType: TextInputType.url,
                         validator: (v) {
@@ -147,24 +183,60 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           if (uri == null ||
                               (uri.scheme != 'http' && uri.scheme != 'https') ||
                               uri.host.isEmpty) {
-                            return 'Enter http://host:port';
+                            return 'Введите адрес вида http://хост:порт';
                           }
                           return null;
                         },
                       ),
                     ),
+                  if (auth.notice != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: ctp.green.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: ctp.green.withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle_outline_rounded,
+                              size: 20, color: ctp.green),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(auth.notice!,
+                                softWrap: true,
+                                style: TextStyle(color: scheme.onSurface)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (auth.error != null) ...[
                     const SizedBox(height: 12),
-                    Material(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(auth.error!,
-                            style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onErrorContainer)),
+                    Semantics(
+                      liveRegion: true,
+                      child: Material(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.error_outline_rounded,
+                                  size: 20, color: scheme.onErrorContainer),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(auth.error!,
+                                    softWrap: true,
+                                    style: TextStyle(
+                                        color: scheme.onErrorContainer)),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -176,15 +248,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             height: 20,
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_registering ? 'Create account' : 'Sign in'),
+                        : Text(_registering ? 'Регистрация' : 'Войти'),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () =>
-                        setState(() => _registering = !_registering),
-                    child: Text(_registering
-                        ? 'Already have an account? Sign in'
-                        : 'Need an account? Register'),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(_registering ? 'Уже есть аккаунт?' : 'Нет аккаунта?',
+                          style: TextStyle(color: scheme.outline, fontSize: 13)),
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _registering = !_registering),
+                        child: Text(
+                            _registering ? 'Войти' : 'Регистрация'),
+                      ),
+                    ],
                   ),
                 ],
               ),

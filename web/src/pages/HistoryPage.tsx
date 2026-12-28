@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { Icon } from '../components/Icon';
 import { usePlayer } from '../player/PlayerContext';
 import { formatDuration, relativeTime } from '../utils/format';
 import { useAsync } from '../utils/useAsync';
@@ -11,40 +12,62 @@ export function HistoryPage() {
   return (
     <div className="content">
       <div className="section-header">
-        <h1>History</h1>
+        <h1>История прослушиваний</h1>
         <div className="spacer" />
         <button className="btn danger" disabled={!items.length} onClick={() => {
-          if (window.confirm('Clear your play history?')) void api.clearHistory().then(reload);
-        }}>Clear history</button>
+          if (window.confirm('Очистить историю прослушиваний?')) void api.clearHistory().then(reload);
+        }}>
+          <Icon name="trash" size={15} /> Очистить историю
+        </button>
       </div>
+
       {error && <div className="error-banner" role="alert">{error}</div>}
-      {loading ? <div className="center-state">Loading…</div> : items.length ? (
+      {loading ? <div className="center-state">Загрузка…</div> : items.length ? (
         <div className="table-scroll">
-        <table className="track-list">
-          <thead>
-            <tr><th style={{ width: 44 }} /><th>Track</th><th>Played</th><th className="hide-mobile">Listened</th><th className="hide-mobile">Device</th></tr>
-          </thead>
-          <tbody>
-            {items.map((h) => (
-              <tr key={h.id}>
-                <td className="track-num">
-                  <button className="text-btn" aria-label={`Play ${h.title}`} disabled={!h.track_id}
-                    onClick={() => h.track_id && void api.getTrack(h.track_id).then(player.playTrack).catch(() => undefined)}>▶</button>
-                </td>
-                <td>
-                  <div className="track-title">{h.title}</div>
-                  <div className="track-sub">{h.artist}</div>
-                </td>
-                <td className="track-sub">{relativeTime(h.played_at)}</td>
-                <td className="hide-mobile track-sub">{formatDuration(h.duration_played_ms)}</td>
-                <td className="hide-mobile track-sub">{h.device || '—'}</td>
+          <table className="track-list">
+            <colgroup>
+              <col style={{ width: 46 }} />
+              <col />
+              <col style={{ width: 155 }} />
+              <col className="hide-mobile" style={{ width: 115 }} />
+              <col className="hide-mobile" style={{ width: 120 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="track-num">#</th>
+                <th>Трек</th>
+                <th>Когда</th>
+                <th className="hide-mobile">Время звучания</th>
+                <th className="hide-mobile">Устройство</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((h) => (
+                <tr key={h.id}>
+                  <td className="track-num">
+                    <button className="text-btn" aria-label={`Слушать ${h.title}`} title={`Включить: ${h.title}`} disabled={!h.track_id}
+                      onClick={() => h.track_id && void api.getTrack(h.track_id).then(player.playTrack).catch(() => undefined)}>
+                      <Icon name="play" size={15} />
+                    </button>
+                  </td>
+                  <td>
+                    <div className="track-main">
+                      <div className="track-main-text">
+                        <div className="track-title" title={h.title}>{h.title}</div>
+                        <div className="track-sub" title={h.artist}>{h.artist}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span className="track-cell-ellipsis track-sub" title={h.played_at}>{relativeTime(h.played_at)}</span></td>
+                  <td className="hide-mobile"><span className="track-cell-ellipsis track-sub">{formatDuration(h.duration_played_ms)}</span></td>
+                  <td className="hide-mobile"><span className="track-cell-ellipsis track-sub" title={h.device || undefined}>{h.device || '—'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
-        <div className="empty-state">No plays recorded yet.</div>
+        <div className="empty-state">Прослушиваний пока не было.</div>
       )}
     </div>
   );

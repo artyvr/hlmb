@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_client.dart';
+import '../core/i18n.dart';
 import '../state/providers.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -38,14 +41,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _loadSessions() async {
-    setState(() => _loadingSessions = true);
+    if (mounted) setState(() => _loadingSessions = true);
     try {
       final sessions = await ref.read(apiProvider).mySessions();
       if (mounted) setState(() => _sessions = sessions);
-    } catch (_) {
-      // best-effort
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(userErrorText(e, 'Не удалось загрузить сессии'))));
+      }
     } finally {
       if (mounted) setState(() => _loadingSessions = false);
+    }
+  }
+
+  void _snack(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(text)));
     }
   }
 
@@ -56,135 +69,137 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final eq = ref.watch(eqProvider);
     final caps = player.capabilities;
     final user = auth.user;
-    final mode = themeModeNotifier.value;
+    final currentFlavor = catppuccinFlavorNotifier.value;
+    final scheme = Theme.of(context).colorScheme;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Settings',
+        Text('Профиль и настройки',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context)
                 .textTheme
                 .headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 16),
         _Card(
-          title: 'Profile',
+          title: 'Аккаунт',
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(user?.label ?? 'Not signed in',
+            Text(user?.label ?? 'Не выполнен вход',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium),
-            Text('${user?.username ?? ''} · ${user?.role ?? ''}',
-                style: TextStyle(color: Theme.of(context).colorScheme.outline)),
+            Text('${user?.username ?? ''} · ${roleLabel(user?.role)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: scheme.outline)),
             const SizedBox(height: 12),
             TextField(
                 controller: _displayName,
-                decoration: const InputDecoration(labelText: 'Display name')),
-            const SizedBox(height: 10),
+                maxLength: 128,
+                decoration:
+                    const InputDecoration(labelText: 'Отображаемое имя')),
+            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton(
                 onPressed: () async {
-                  await ref
-                      .read(authProvider)
-                      .updateDisplayName(_displayName.text.trim());
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Profile updated')));
+                  try {
+                    await ref
+                        .read(authProvider)
+                        .updateDisplayName(_displayName.text.trim());
+                    _snack('Профиль сохранён');
+                  } catch (e) {
+                    _snack(userErrorText(e, 'Не удалось сохранить профиль'));
                   }
                 },
-                child: const Text('Save profile'),
+                child: const Text('Сохранить профиль'),
               ),
             ),
           ]),
         ),
         _Card(
-          title: 'Appearance',
-          child: SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(
-                  value: ThemeMode.dark,
-                  label: Text('Dark'),
-                  icon: Icon(Icons.dark_mode_outlined)),
-              ButtonSegment(
-                  value: ThemeMode.light,
-                  label: Text('Light'),
-                  icon: Icon(Icons.light_mode_outlined)),
-              ButtonSegment(
-                  value: ThemeMode.system,
-                  label: Text('System'),
-                  icon: Icon(Icons.settings_suggest_outlined)),
+          title: 'Оформление',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Тема Catppuccin',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: scheme.outline, fontSize: 13)),
+              const SizedBox(height: 10),
+              for (final f in CatppuccinFlavor.values) ...[
+                _FlavorTile(
+                  flavor: f,
+                  selected: currentFlavor == f,
+                  onTap: () => saveThemeFlavor(f),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Text(
+                'Тема синхронизируется с вашим аккаунтом и веб-версией MusicBox.',
+                style: TextStyle(fontSize: 12, color: scheme.outline),
+              ),
             ],
-            selected: {mode},
-            onSelectionChanged: (s) async {
-              await saveThemeMode(s.first);
-              if (mounted) setState(() {});
-            },
           ),
         ),
         _Card(
-          title: 'Server',
+          title: 'Сервер',
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             TextField(
               controller: _serverUrl,
               decoration: const InputDecoration(
-                  labelText: 'MusicBox server URL',
+                  labelText: 'Адрес сервера MusicBox',
                   hintText: 'http://192.168.1.10:8080'),
             ),
             const SizedBox(height: 10),
-            Wrap(spacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.tonal(
                 onPressed: () async {
                   final value =
                       _serverUrl.text.trim().replaceFirst(RegExp(r'/+$'), '');
                   if (value.isEmpty ||
                       !value.startsWith(RegExp(r'https?://'))) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content:
-                                Text('Enter a valid http:// or https:// URL')),
-                      );
-                    }
+                    _snack('Введите корректный адрес вида http:// или https://');
                     return;
                   }
                   await saveServerUrl(value);
                   final changed = value != ref.read(configProvider).apiBase;
                   if (changed) {
-                    // Stops playback, disconnects old WS, clears old server tokens
-                    // and navigates back to LoginScreen for the new server.
                     await ref.read(authProvider).switchServer(value);
                   }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(changed
-                            ? 'Server URL changed. Sign in to the new server.'
-                            : 'Server URL unchanged.'),
-                      ),
-                    );
-                  }
+                  _snack(changed
+                      ? 'Адрес сервера изменён. Войдите на новом сервере.'
+                      : 'Адрес сервера не изменился');
                 },
-                child: const Text('Save server URL'),
+                child: const Text('Сохранить адрес сервера'),
               ),
               TextButton(
                   onPressed: () => _loadSessions(),
-                  child: const Text('Refresh sessions')),
+                  child: const Text('Обновить сессии')),
             ]),
           ]),
         ),
         _Card(
-          title: 'Change password',
+          title: 'Смена пароля',
           child: Column(children: [
             TextField(
                 controller: _currentPassword,
                 obscureText: true,
                 decoration:
-                    const InputDecoration(labelText: 'Current password')),
+                    const InputDecoration(labelText: 'Текущий пароль')),
             const SizedBox(height: 10),
             TextField(
                 controller: _newPassword,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'New password')),
+                decoration: const InputDecoration(labelText: 'Новый пароль')),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Минимум 8 символов. После смены пароля все сессии будут завершены.',
+                  style: TextStyle(fontSize: 12, color: scheme.outline)),
+            ),
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
@@ -195,46 +210,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _currentPassword.text, _newPassword.text);
                     _currentPassword.clear();
                     _newPassword.clear();
-                    // Server revokes ALL sessions on password change: end local
-                    // session too so playback stops and user lands on LoginScreen.
                     await ref.read(authProvider).completePasswordChange();
                   } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('$e')));
-                    }
+                    _snack(userErrorText(e, 'Не удалось сменить пароль'));
                   }
                 },
-                child: const Text('Change password'),
+                child: const Text('Сменить пароль'),
               ),
             ),
           ]),
         ),
         _Card(
-          title: 'Active sessions',
+          title: 'Активные сессии',
           child: _loadingSessions
               ? const Padding(
                   padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator())
+                  child: Center(child: CircularProgressIndicator()))
               : _sessions.isEmpty
-                  ? const Text('No sessions found.')
+                  ? const Text('Активных сессий не найдено.')
                   : Column(
                       children: _sessions
                           .map((s) => ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.devices),
+                                leading: const Icon(Icons.devices_rounded),
                                 title: Text(
-                                    '${s['device_name'] ?? 'Unknown device'}'),
+                                    '${s['device_name'] ?? 'Неизвестное устройство'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
                                 subtitle: Text(
-                                    '${s['ip'] ?? ''} · last used ${s['last_used_at'] ?? ''}'),
-                                trailing: IconButton(
-                                  icon: const Icon(Icons.logout),
-                                  tooltip: 'Revoke session',
+                                    '${s['ip'] ?? ''} · активна ${relativeTimeRu('${s['last_used_at'] ?? ''}')}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis),
+                                trailing: compactIconButton(
+                                  icon: Icons.logout_rounded,
+                                  tooltip: 'Завершить сессию',
                                   onPressed: () async {
-                                    await ref
-                                        .read(apiProvider)
-                                        .revokeMySession('${s['id']}');
-                                    await _loadSessions();
+                                    try {
+                                      await ref
+                                          .read(apiProvider)
+                                          .revokeMySession('${s['id']}');
+                                      _snack('Сессия завершена');
+                                      await _loadSessions();
+                                    } catch (e) {
+                                      _snack(userErrorText(
+                                          e, 'Не удалось завершить сессию'));
+                                    }
                                   },
                                 ),
                               ))
@@ -242,42 +262,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
         ),
         _Card(
-          title: 'Platform capabilities',
+          title: 'Возможности платформы',
           child: Column(
             children: [
-              _capRow('Platform', '${caps.label} (${caps.audioEngine})'),
-              _capRow('Background playback', caps.backgroundPlaybackLabel),
+              _capRow('Платформа', '${caps.label} (${caps.audioEngine})'),
+              _capRow('Фоновое воспроизведение', caps.backgroundPlaybackLabel),
               _capRow(
-                'Lock screen / media controls',
+                'Экран блокировки / кнопки плеера',
                 !caps.lockScreenControls
-                    ? 'Not available'
+                    ? 'Недоступно'
                     : (player.mediaControlsActive
-                        ? 'Supported (active)'
-                        : 'Supported (connects on startup)'),
+                        ? 'Поддерживается (активно)'
+                        : 'Поддерживается (подключится при запуске)'),
               ),
               _capRow(
-                'Native 10-band EQ',
+                'Аппаратный эквалайзер (10 полос)',
                 !caps.nativeEq
-                    ? 'Not available (preferences synced only, no DSP)'
+                    ? 'Недоступен (настройки синхронизируются без DSP)'
                     : (eq.nativeActive
-                        ? 'Active on this audio session'
+                        ? 'Активен в аудиосессии'
                         : (eq.audioSessionId != null
-                            ? 'Not supported by this device audio HAL'
-                            : 'Available on playback start (Android audio effect)')),
+                            ? 'Не поддерживается аудиотрактом устройства'
+                            : 'Доступен при старте воспроизведения')),
               ),
               _capRow(
-                  'Gapless',
+                  'Бесшовный переход (gapless)',
                   caps.gapless
-                      ? 'Supported'
-                      : 'Not guaranteed (app-level queue advance)'),
-              _capRow('Crossfade',
-                  caps.appLevelCrossfade ? 'Supported' : 'Not available'),
+                      ? 'Поддерживается'
+                      : 'Не гарантируется (переход между треками на уровне приложения)'),
+              _capRow('Кроссфейд',
+                  caps.appLevelCrossfade ? 'Поддерживается' : 'Недоступно'),
               const SizedBox(height: 8),
               Text(
-                'MusicBox streams originals first with one-time MP3 transcode fallback. '
-                'Volume, quality, and EQ preferences sync to your account and across devices. '
-                'EQ DSP is only reported active when the native effect attaches to a real audio session.',
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
+                'MusicBox воспроизводит оригинал с однократным переходом на MP3, если поток недоступен. '
+                'Громкость, качество, тема Catppuccin и эквалайзер синхронизируются с вашим аккаунтом между устройствами. '
+                'Обработка эквалайзера отображается как активная только после реального подключения эффекта к аудиосессии.',
+                style: TextStyle(color: scheme.outline, height: 1.4, fontSize: 12.5),
               ),
             ],
           ),
@@ -287,8 +307,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onPressed: () async {
             await ref.read(authProvider).logout();
           },
-          icon: const Icon(Icons.logout),
-          label: const Text('Sign out'),
+          icon: const Icon(Icons.logout_rounded),
+          label: const Text('Выйти из аккаунта'),
         ),
         const SizedBox(height: 24),
       ],
@@ -301,17 +321,99 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 2, child: Text(name)),
+          Expanded(flex: 2, child: Text(name, softWrap: true)),
           const SizedBox(width: 12),
           Expanded(
             flex: 3,
             child: Text(
               value,
               textAlign: TextAlign.right,
+              softWrap: true,
               style: TextStyle(color: Theme.of(context).colorScheme.outline),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FlavorTile extends StatelessWidget {
+  const _FlavorTile(
+      {required this.flavor, required this.selected, required this.onTap});
+
+  final CatppuccinFlavor flavor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = flavor.palette;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: 0.12)
+          : scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? scheme.primary : Theme.of(context).dividerColor,
+                width: selected ? 1.5 : 1),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                  flavor.isDark
+                      ? Icons.dark_mode_outlined
+                      : Icons.light_mode_outlined,
+                  size: 20,
+                  color: selected ? scheme.primary : scheme.outline),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(flavor.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            color: selected ? scheme.primary : scheme.onSurface)),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        for (final hex in flavor.swatches)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: hex,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                    color: p.text.withValues(alpha: 0.15)),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_circle_rounded,
+                    size: 20, color: scheme.primary),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -330,6 +432,8 @@ class _Card extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context)
                   .textTheme
                   .titleMedium

@@ -126,7 +126,7 @@ func TestStreamAuthBearerAndSessionBoundToken(t *testing.T) {
 		t.Fatalf("alias stream with ?token= = %d", st)
 	}
 	// HEAD with query token.
-	respH, err := http.DefaultClient.Do(mustReq(t, http.MethodHead, base+"/api/v1/stream/"+trackID+"?token="+streamTok, ""))
+	respH, err := testHTTPClient.Do(mustReq(t, http.MethodHead, base+"/api/v1/stream/"+trackID+"?token="+streamTok, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestStreamConcurrentCapReturns503WithRetryAfter(t *testing.T) {
 	// Open first stream and do not drain body (read tiny prefix only).
 	req1, _ := http.NewRequest(http.MethodGet, env.ts.URL+"/api/v1/stream/"+trackID.String(), nil)
 	req1.Header.Set("Authorization", "Bearer "+env.adminTok)
-	resp1, err := http.DefaultClient.Do(req1)
+	resp1, err := testHTTPClient.Do(req1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func mustReq(t *testing.T, method, urlStr, token string) *http.Request {
 func doHTTPStatusBody(t *testing.T, baseURL, method, path, token string) (int, string) {
 	t.Helper()
 	req := mustReq(t, method, baseURL+path, token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +475,7 @@ func doHTTPStatusBodyNoTestFatal(baseURL, method, path, token string) (int, stri
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient.Do(req)
 	if err != nil {
 		return 0, "", err
 	}

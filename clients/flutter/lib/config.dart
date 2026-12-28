@@ -10,11 +10,11 @@ class AppConfig {
   final String deviceName;
 
   static final AppConfig defaults = AppConfig(
-    apiBase: String.fromEnvironment(
+    apiBase: const String.fromEnvironment(
       'MUSICBOX_API_BASE',
       defaultValue: 'http://127.0.0.1:8080',
     ),
-    deviceName: String.fromEnvironment(
+    deviceName: const String.fromEnvironment(
       'MUSICBOX_DEVICE_NAME',
       defaultValue: 'Flutter',
     ),

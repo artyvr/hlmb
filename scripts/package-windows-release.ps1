@@ -54,24 +54,27 @@ try {
     }
 
     $readme = @"
-MusicBox $Version - Windows x64 desktop client
+MusicBox $Version - клиент для Windows x64
 
-RUN
-  1. Extract this ENTIRE zip into a normal folder (e.g. C:\MusicBox or your user folder).
-     Do not run musicbox.exe from inside the zip viewer - data/ and DLLs must stay next to it.
-  2. Double-click musicbox.exe.
+Язык интерфейса: русский. Темы Catppuccin (Mocha, Macchiato, Frappe, Latte)
+выбираются в «Настройки → Оформление» и синхронизируются с аккаунтом и веб-версией.
 
-REQUIREMENTS
+ЗАПУСК
+  1. Распакуйте ВЕСЬ zip целиком в обычную папку (например, C:\MusicBox или папку пользователя).
+     Не запускайте musicbox.exe из окна просмотра архива: папка data\ и DLL должны лежать рядом.
+  2. Запустите musicbox.exe.
+
+ТРЕБОВАНИЯ
   - Windows 10/11 x64.
-  - Media playback uses bundled libmpv (media_kit), included in this archive.
-  - If Windows reports missing VCRUNTIME140.dll / MSVCP140.dll, install Microsoft
+  - Воспроизведение через встроенный libmpv (media_kit), уже включён в архив.
+  - При сообщении об отсутствии VCRUNTIME140.dll / MSVCP140.dll установите Microsoft
     Visual C++ Redistributable 2015-2022 (x64): https://aka.ms/vs/17/release/vc_redist.x64.exe
-  - SmartScreen may show a prompt for unsigned community builds (More info -> Run anyway),
-    or use a signed build when the project provides one.
+  - SmartScreen может показать предупреждение для неподписанных сборок («Подробнее» -> «Выполнить в любом случае»).
 
-FIRST USE
-  Enter your MusicBox server URL on the Login screen (e.g. http://192.168.1.20:8080 or
-  https://music.example.lan) - server origin only, without /api/v1 suffix.
+ПЕРВЫЙ ЗАПУСК
+  На экране входа нажмите «Сервер: …» и укажите адрес сервера MusicBox
+  (например, http://192.168.50.51 или https://music.example.lan) — только адрес сервера,
+  без суффикса /api/v1. Иконка приложения и окна — новый логотип MusicBox (Catppuccin).
 "@
     $readme | Set-Content -LiteralPath (Join-Path $stagingRoot "README.txt") -Encoding UTF8 -Force
 

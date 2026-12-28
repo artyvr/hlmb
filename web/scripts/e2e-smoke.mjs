@@ -196,17 +196,41 @@ async function noOverflow(page, label) {
   assert(dims.sw <= dims.iw, `horizontal overflow on ${label}: scrollWidth ${dims.sw} > innerWidth ${dims.iw}`);
 }
 
+async function assertCardsContained(page, label) {
+  const report = await page.evaluate(() => {
+    const bad = [];
+    for (const card of document.querySelectorAll('.card')) {
+      const cr = card.getBoundingClientRect();
+      for (const el of card.querySelectorAll('.card-title, .card-sub, .card-cover-wrap, .card-actions')) {
+        const r = el.getBoundingClientRect();
+        if (r.right > cr.right + 1 || r.left < cr.left - 1) {
+          bad.push(`${el.className} outside card horizontally (right ${r.right} > ${cr.right})`);
+        }
+      }
+      for (const el of card.querySelectorAll('.card-title, .card-sub')) {
+        const style = getComputedStyle(el);
+        if (style.overflow !== 'hidden' || style.textOverflow !== 'ellipsis') {
+          bad.push(`${el.className} missing ellipsis truncation`);
+        }
+      }
+    }
+    return { bad, count: document.querySelectorAll('.card').length };
+  });
+  assert(report.bad.length === 0, `card content overflow on ${label}: ${report.bad.slice(0, 5).join('; ')}`);
+  return report.count;
+}
+
 async function uiLogin(page, base, username, password) {
   await page.goto(`${base}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Username').waitFor({ state: 'visible', timeout: 15000 });
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Имя пользователя').waitFor({ state: 'visible', timeout: 15000 });
+  await page.getByLabel('Имя пользователя').fill(username);
+  await page.getByLabel('Пароль').fill(password);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   try {
-    await page.getByRole('heading', { name: 'Home' }).waitFor({ state: 'visible', timeout: 10000 });
+    await page.getByRole('heading', { name: 'Главная' }).waitFor({ state: 'visible', timeout: 10000 });
   } catch (e) {
     const alertText = await page.locator('[role="alert"]').allTextContents().catch(() => []);
-    throw new Error(`uiLogin(${username}) failed to reach Home (url=${page.url()}, alerts=${JSON.stringify(alertText)})`);
+    throw new Error(`uiLogin(${username}) failed to reach Главная (url=${page.url()}, alerts=${JSON.stringify(alertText)})`);
   }
 }
 
@@ -497,23 +521,34 @@ async function main() {
 
     await runStep('1. Login page, bad password error, active session preservation & WS connect', async () => {
       await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Welcome back' }).waitFor();
+      await page.getByRole('heading', { name: 'С возвращением' }).waitFor();
+      assert(await page.evaluate(() => document.documentElement.lang) === 'ru', 'html lang="ru"');
       await snap(page, '01-login-page');
 
-      await page.getByLabel('Username').fill(`missing_${RUN_ID}`);
-      await page.getByLabel('Password').fill('definitely-wrong-password-999');
-      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByLabel('Имя пользователя').fill(`missing_${RUN_ID}`);
+      await page.getByLabel('Пароль').fill('definitely-wrong-password-999');
+      await page.getByRole('button', { name: 'Войти', exact: true }).click();
       await page.getByRole('alert').waitFor();
       assert(page.url().endsWith('/login'), 'bad login stays on /login');
       const storedAfterBad = await page.evaluate(() => localStorage.getItem('musicbox.access_token'));
       assert(storedAfterBad === null, 'no token stored after failed login');
 
       // Now log in for real.
-      await page.getByLabel('Username').fill(ADMIN_USER);
-      await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-      await page.getByRole('button', { name: 'Sign in' }).click();
-      await page.getByRole('heading', { name: 'Home' }).waitFor({ timeout: 20000 });
-      await page.getByText('Recently added').first().waitFor();
+      await page.getByLabel('Имя пользователя').fill(ADMIN_USER);
+      await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+      await page.getByRole('button', { name: 'Войти', exact: true }).click();
+      await page.getByRole('heading', { name: 'Главная' }).waitFor({ timeout: 20000 });
+      await page.getByText('Недавно добавленные').first().waitFor();
+      const themeInfo = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        theme: document.documentElement.dataset.theme,
+        bg: getComputedStyle(document.body).backgroundColor,
+        sidebarSvgCount: document.querySelectorAll('.sidebar svg').length,
+      }));
+      assert(themeInfo.lang === 'ru', `html lang must be ru, got ${themeInfo.lang}`);
+      assert(['mocha', 'macchiato', 'frappe', 'latte'].includes(themeInfo.theme), `Catppuccin theme applied, got ${themeInfo.theme}`);
+      assert(themeInfo.sidebarSvgCount >= 8, `modern SVG icons rendered in sidebar (${themeInfo.sidebarSvgCount})`);
+      notes.push(`UI locale & theme verified: html lang=${themeInfo.lang}, Catppuccin theme=${themeInfo.theme}, body bg=${themeInfo.bg}, sidebar SVGs=${themeInfo.sidebarSvgCount}`);
       await snap(page, '02-home-logged-in');
 
       // WebSocket connected on same-origin proxy (Origin host == Host).
@@ -532,7 +567,7 @@ async function main() {
       });
       assert(badRes === 401, `expected 401 from bad login fetch, got ${badRes}`);
       await page.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Profile & settings' }).waitFor();
+      await page.getByRole('heading', { name: 'Профиль и настройки' }).waitFor();
       const meStatus = await page.evaluate(async () => (await fetch('/api/v1/users/me', {
         headers: { Authorization: `Bearer ${localStorage.getItem('musicbox.access_token')}` },
       })).status);
@@ -541,19 +576,20 @@ async function main() {
 
     await runStep('2. Catalog library tabs, sort/order, album track order & covers, artist detail', async () => {
       await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Library' }).waitFor();
+      await page.getByRole('heading', { name: 'Медиатека' }).waitFor();
       await page.getByText('Solar Flare').first().waitFor();
 
       // Sort by Title ascending -> first row Harbor Lights.
-      await page.getByLabel('Sort tracks').selectOption('title');
-      await page.getByLabel('Sort order').selectOption('asc');
+      await page.getByLabel('Сортировка треков').selectOption('title');
+      await page.getByLabel('Порядок сортировки').selectOption('asc');
       await pollUntil(async () => {
         const first = await page.locator('.track-list tbody tr').first().locator('.track-title').first().textContent();
         return first?.trim() === 'Harbor Lights';
       }, 8000, 150, 'first track sorted alphabetically Harbor Lights');
 
       // Albums tab -> Neon Horizon detail ordered disc/track.
-      await page.getByRole('tab', { name: 'Albums', exact: true }).click();
+      await page.getByRole('tab', { name: 'Альбомы', exact: true }).click();
+      await assertCardsContained(page, 'desktop Library albums');
       await page.getByRole('link', { name: 'Neon Horizon' }).first().click();
       await page.getByRole('heading', { name: 'Neon Horizon' }).waitFor();
       const albumTitles = await page.locator('.track-list tbody tr .track-title').allTextContents();
@@ -576,14 +612,14 @@ async function main() {
 
     await runStep('3. Search categorized results, debounce & clear', async () => {
       await page.goto(`${BASE}/search`, { waitUntil: 'domcontentloaded' });
-      const input = page.getByLabel('Search library');
+      const input = page.getByLabel('Поиск по медиатеке');
       await input.fill('Au');
       await sleep(60);
       await input.fill('Aur');
       await sleep(60);
       await input.fill('Aurora');
-      await page.getByText(/^Tracks \(\d+\)$/).waitFor({ timeout: 10000 });
-      await page.getByText(/^Artists \(\d+\)$/).waitFor();
+      await page.getByText(/^Треки \(\d+\)$/).waitFor({ timeout: 10000 });
+      await page.getByText(/^Исполнители \(\d+\)$/).waitFor();
       await page.getByText('Aurora Echoes').first().waitFor();
       await snap(page, '04-search-aurora');
 
@@ -593,14 +629,14 @@ async function main() {
         return txt.includes('Neon Horizon');
       }, 8000, 200, 'search Neon shows Neon Horizon album');
 
-      await page.getByRole('button', { name: 'Clear search' }).click();
+      await page.getByRole('button', { name: 'Очистить поиск' }).click();
       assert(await input.inputValue() === '', 'search input cleared');
-      await page.getByText('Type to search your library.').waitFor();
+      await page.getByText('Введите запрос, чтобы найти музыку в вашей медиатеке.').waitFor();
     });
 
     await runStep('4. Playback of 75s track, seek >60s & >1MB range, controls, queue, fullscreen', async () => {
       await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Play Solar Flare' }).waitFor();
+      await page.getByRole('button', { name: 'Слушать Solar Flare' }).waitFor();
 
       const streamResponses = [];
       const onResp = (res) => {
@@ -608,7 +644,7 @@ async function main() {
       };
       page.on('response', onResp);
 
-      await page.getByRole('button', { name: 'Play Solar Flare' }).click();
+      await page.getByRole('button', { name: 'Слушать Solar Flare' }).click();
       await page.locator('.bottom-player .track-title').filter({ hasText: 'Solar Flare' }).waitFor();
       await pollUntil(async () => {
         const t = await page.locator('.bottom-player .bp-progress span').first().textContent();
@@ -619,7 +655,7 @@ async function main() {
         `expected audio stream response 200/206 audio/*, got ${JSON.stringify(streamResponses)}`);
 
       // Seek past 60s using bottom seek slider.
-      const seekSlider = page.locator('.bottom-player input[aria-label="Seek"]');
+      const seekSlider = page.locator('.bottom-player input[aria-label="Перемотка"]');
       await seekSlider.fill('61');
       await pollUntil(async () => parseClock(await page.locator('.bottom-player .bp-progress span').first().textContent()) >= 61,
         8000, 150, 'position jumped past 61s');
@@ -641,62 +677,62 @@ async function main() {
       notes.push(`75s track seek past 60s OK; direct Range bytes=1500000-1501023 -> 206 ${rangeRes.cr} (${rangeRes.len} bytes).`);
 
       // Volume & mute.
-      await page.getByRole('button', { name: 'Toggle mute' }).click();
-      assert(await page.getByRole('button', { name: 'Toggle mute' }).getAttribute('aria-pressed') === 'true', 'muted aria-pressed');
-      await page.getByRole('button', { name: 'Toggle mute' }).click();
-      await page.getByLabel('Volume').fill('0.5');
-      assert(await page.getByLabel('Volume').inputValue() === '0.5', 'volume slider set to 0.5');
+      await page.getByRole('button', { name: 'Переключить звук' }).click();
+      assert(await page.getByRole('button', { name: 'Переключить звук' }).getAttribute('aria-pressed') === 'true', 'muted aria-pressed');
+      await page.getByRole('button', { name: 'Переключить звук' }).click();
+      await page.getByLabel('Громкость').fill('0.5');
+      assert(await page.getByLabel('Громкость').inputValue() === '0.5', 'volume slider set to 0.5');
 
       // Next / prev.
       const beforeNextTitle = await page.locator('.bottom-player .track-title').textContent();
-      await page.locator('.bottom-player').getByRole('button', { name: 'Next track' }).click();
+      await page.locator('.bottom-player').getByRole('button', { name: 'Следующий трек' }).click();
       await pollUntil(async () => (await page.locator('.bottom-player .track-title').textContent()) !== beforeNextTitle,
         8000, 150, 'next track changed title');
-      await page.locator('.bottom-player').getByRole('button', { name: 'Previous track' }).click();
+      await page.locator('.bottom-player').getByRole('button', { name: 'Предыдущий трек' }).click();
       await sleep(150);
       // Shuffle & repeat toggles.
-      const shuffleBtn = page.locator('.bottom-player').getByRole('button', { name: 'Shuffle' });
+      const shuffleBtn = page.locator('.bottom-player').getByRole('button', { name: 'Перемешать' });
       await shuffleBtn.click();
       assert(await shuffleBtn.getAttribute('aria-pressed') === 'true', 'shuffle enabled');
       await shuffleBtn.click();
-      await page.locator('.bottom-player button[aria-label^="Repeat mode:"]').click();
-      assert((await page.locator('.bottom-player button[aria-label^="Repeat mode:"]').getAttribute('aria-label')).includes('all'), 'repeat mode cycled to all');
-      await page.locator('.bottom-player button[aria-label^="Repeat mode:"]').click();
-      await page.locator('.bottom-player button[aria-label^="Repeat mode:"]').click();
+      await page.locator('.bottom-player button[aria-label^="Режим повтора:"]').click();
+      assert((await page.locator('.bottom-player button[aria-label^="Режим повтора:"]').getAttribute('aria-label')).includes('повтор списка'), 'repeat mode cycled to all');
+      await page.locator('.bottom-player button[aria-label^="Режим повтора:"]').click();
+      await page.locator('.bottom-player button[aria-label^="Режим повтора:"]').click();
 
       // Queue panel add/remove.
-      await page.locator('.bottom-player').getByRole('button', { name: 'Queue', exact: true }).click();
-      const fsDialog = page.getByRole('dialog', { name: 'Fullscreen player' });
+      await page.locator('.bottom-player').getByRole('button', { name: 'Открыть очередь' }).click();
+      const fsDialog = page.getByRole('dialog', { name: 'Полноэкранный плеер' });
       await fsDialog.waitFor();
       const qRowsBefore = await fsDialog.locator('.track-list tbody tr').count();
       assert(qRowsBefore >= 2, `queue has ${qRowsBefore} tracks`);
-      await fsDialog.locator('button[aria-label$="from queue"]').last().click();
+      await fsDialog.locator('button[aria-label^="Убрать из очереди:"]').last().click();
       await pollUntil(async () => (await fsDialog.locator('.track-list tbody tr').count()) === qRowsBefore - 1,
         5000, 100, 'queue row removed');
 
       // Open Now Playing then close with Escape.
-      await fsDialog.getByRole('tab', { name: 'Now Playing' }).click();
+      await fsDialog.getByRole('tab', { name: 'Сейчас играет' }).click();
       await snap(page, '05-fullscreen-player');
       await page.keyboard.press('Escape');
       await fsDialog.waitFor({ state: 'detached', timeout: 5000 });
 
       // Stop playback so later steps start cleanly.
-      if (await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).count()) {
-        await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).click();
+      if (await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).count()) {
+        await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).click();
       }
       page.off('response', onResp);
     });
 
     await runStep('5. Equalizer band/preset changes persist locally & on server across reload', async () => {
-      await page.locator('.bottom-player').getByRole('button', { name: 'Equalizer' }).click();
-      await page.getByLabel('EQ preset').waitFor();
-      await page.getByLabel('EQ preset').selectOption('Bass Boost');
-      await page.getByRole('button', { name: 'EQ On' }).waitFor();
-      await page.getByLabel('32 Hz gain').fill('5');
-      assert(await page.getByLabel('EQ preset').inputValue() === 'Custom', 'custom band edit switches preset to Custom');
+      await page.locator('.bottom-player').getByRole('button', { name: 'Открыть эквалайзер' }).click();
+      await page.getByLabel('Пресет эквалайзера').waitFor();
+      await page.getByLabel('Пресет эквалайзера').selectOption('Bass Boost');
+      await page.getByRole('button', { name: 'Эквалайзер вкл.', exact: true }).waitFor();
+      await page.getByLabel('32 Гц усиление').fill('5');
+      assert(await page.getByLabel('Пресет эквалайзера').inputValue() === 'Custom', 'custom band edit switches preset to Custom');
 
       await page.keyboard.press('Escape');
-      await page.getByRole('dialog', { name: 'Fullscreen player' }).waitFor({ state: 'detached' });
+      await page.getByRole('dialog', { name: 'Полноэкранный плеер' }).waitFor({ state: 'detached' });
 
       // Server receives debounced EQ patch.
       await pollUntil(async () => {
@@ -705,30 +741,30 @@ async function main() {
       }, 8000, 250, 'server /users/me settings contains EQ Custom band 5');
 
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Library' }).waitFor();
-      await page.locator('.bottom-player').getByRole('button', { name: 'Equalizer' }).click();
-      assert(await page.getByLabel('EQ preset').inputValue() === 'Custom', 'EQ preset persisted after reload');
-      assert(await page.getByLabel('32 Hz gain').inputValue() === '5', 'EQ band persisted after reload');
+      await page.getByRole('heading', { name: 'Медиатека' }).waitFor();
+      await page.locator('.bottom-player').getByRole('button', { name: 'Открыть эквалайзер' }).click();
+      assert(await page.getByLabel('Пресет эквалайзера').inputValue() === 'Custom', 'EQ preset persisted after reload');
+      assert(await page.getByLabel('32 Гц усиление').inputValue() === '5', 'EQ band persisted after reload');
 
-      await page.getByRole('button', { name: 'EQ On' }).click();
-      await page.getByRole('button', { name: 'EQ Off' }).waitFor();
-      await page.getByRole('button', { name: 'EQ Off' }).click();
-      await page.getByRole('button', { name: 'EQ On' }).waitFor();
+      await page.getByRole('button', { name: 'Эквалайзер вкл.', exact: true }).click();
+      await page.getByRole('button', { name: 'Эквалайзер выкл.', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Эквалайзер выкл.', exact: true }).click();
+      await page.getByRole('button', { name: 'Эквалайзер вкл.', exact: true }).waitFor();
       await page.keyboard.press('Escape');
       // Restore flat EQ to keep audio clean.
-      await page.locator('.bottom-player').getByRole('button', { name: 'Equalizer' }).click();
-      await page.getByLabel('EQ preset').selectOption('Flat');
+      await page.locator('.bottom-player').getByRole('button', { name: 'Открыть эквалайзер' }).click();
+      await page.getByLabel('Пресет эквалайзера').selectOption('Flat');
       await page.keyboard.press('Escape');
       await sleep(600);
     });
 
     await runStep('6. Lyrics UI editor save, synced highlight advance, font size, tap-to-seek', async () => {
       await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Play Solar Flare' }).click();
-      await page.locator('.bottom-player').getByRole('button', { name: 'Lyrics' }).click();
+      await page.getByRole('button', { name: 'Слушать Solar Flare' }).click();
+      await page.locator('.bottom-player').getByRole('button', { name: 'Открыть текст песни' }).click();
 
       const fs = page.locator('.fullscreen');
-      await fs.getByRole('button', { name: 'Edit', exact: true }).click();
+      await fs.getByRole('button', { name: 'Изменить', exact: true }).click();
       const lrc = [
         '[00:00.00]E2E first line zero',
         '[00:02.00]E2E second line two',
@@ -737,9 +773,9 @@ async function main() {
         '[01:02.00]E2E chorus sixty two',
         '[01:10.00]E2E final seventy',
       ].join('\n');
-      await fs.getByLabel(/LRC lyrics/).fill(lrc);
-      await fs.getByRole('button', { name: 'Save lyrics' }).click();
-      await fs.getByText('Lyrics saved').waitFor({ timeout: 10000 });
+      await fs.getByLabel(/Текст песни LRC/).fill(lrc);
+      await fs.getByRole('button', { name: 'Сохранить текст' }).click();
+      await fs.getByText('Текст песни сохранён').waitFor({ timeout: 10000 });
       await fs.locator('.lyric-line').first().waitFor();
 
       // Tap lyric line seeks audio to 62s.
@@ -751,7 +787,7 @@ async function main() {
       assert((await fs.locator('.lyric-line.active').textContent()).includes('E2E chorus sixty two'), 'active lyric line matches 62s line');
 
       // Synced highlight tracks playback position: seek to ~1s via native value setter (reliable for controlled React range inputs).
-      const seekSlider = fs.getByRole('slider', { name: 'Seek' });
+      const seekSlider = fs.getByRole('slider', { name: 'Перемотка' });
       await seekSlider.evaluate((el) => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
         setter.call(el, '1');
@@ -760,8 +796,8 @@ async function main() {
       });
       await sleep(300);
       // Ensure playback is running after seek (browser/user-pause state respected via real Play click if needed).
-      if (await page.locator('.bottom-player').getByRole('button', { name: 'Play', exact: true }).count()) {
-        await page.locator('.bottom-player').getByRole('button', { name: 'Play', exact: true }).click();
+      if (await page.locator('.bottom-player').getByRole('button', { name: 'Воспроизвести', exact: true }).count()) {
+        await page.locator('.bottom-player').getByRole('button', { name: 'Воспроизвести', exact: true }).click();
       }
       // Invariant: active lyric line always equals last LRC entry with time_ms <= position*1000, and position passes 2s.
       const lrcSchedule = [[0, 'first line zero'], [2, 'second line two'], [5, 'third line five'], [10, 'line ten'], [62, 'chorus sixty two'], [70, 'final seventy']];
@@ -772,7 +808,7 @@ async function main() {
           let expected = lrcSchedule[0][1];
           for (const [sec, text] of lrcSchedule) if (sec <= t) expected = text;
           const activeText = await fs.locator('.lyric-line.active').textContent();
-          const playingNow = (await page.locator('.bottom-player').getByRole('button', { name: 'Pause', exact: true }).count()) > 0;
+          const playingNow = (await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).count()) > 0;
           diagSamples.push({ t, active: activeText, expected, playingNow, ms: Date.now() });
           return playingNow && t >= 2 && t < 20 && activeText.includes(expected);
         }, 8000, 120, 'active lyric line matches current playback position after passing 2s');
@@ -790,60 +826,60 @@ async function main() {
 
       // Font size controls.
       const sizeBefore = parseInt(await fs.locator('.lyrics-box .track-sub').filter({ hasText: 'px' }).textContent(), 10);
-      await fs.getByRole('button', { name: 'Increase lyrics font size' }).click();
+      await fs.getByRole('button', { name: 'Увеличить размер текста' }).click();
       const sizeAfter = parseInt(await fs.locator('.lyrics-box .track-sub').filter({ hasText: 'px' }).textContent(), 10);
       assert(sizeAfter === sizeBefore + 2, `lyrics font size increased (${sizeBefore} -> ${sizeAfter})`);
-      await fs.getByRole('button', { name: 'Decrease lyrics font size' }).click();
+      await fs.getByRole('button', { name: 'Уменьшить размер текста' }).click();
       await snap(page, '06-lyrics-synced');
       await page.keyboard.press('Escape');
       await fs.waitFor({ state: 'detached' });
-      if (await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).count()) {
-        await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).click();
+      if (await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).count()) {
+        await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).click();
       }
     });
 
     await runStep('7. Favorites per type, live WS multi-tab sync & second-user isolation', async () => {
       await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-      const trackFavBtn = page.locator('button[aria-label="Favorite Solar Flare"], button[aria-label="Remove Solar Flare from favorites"]').first();
+      const trackFavBtn = page.locator('button[aria-label="В избранное: Solar Flare"], button[aria-label="Убрать из избранного: Solar Flare"]').first();
       await trackFavBtn.waitFor({ timeout: 15000 });
       if ((await trackFavBtn.getAttribute('aria-pressed')) !== 'true') {
         await trackFavBtn.click();
-        await page.getByRole('button', { name: 'Remove Solar Flare from favorites' }).waitFor();
+        await page.getByRole('button', { name: 'Убрать из избранного: Solar Flare' }).waitFor();
       }
 
       await page.goto(`${BASE}/albums/${tracksByTitle['Solar Flare'].album_id}`, { waitUntil: 'domcontentloaded' });
-      const albumFavBtn = page.locator('button[aria-pressed]', { hasText: /Favorite/ }).first();
+      const albumFavBtn = page.locator('.detail-header button[aria-pressed]', { hasText: /В избранн/ }).first();
       await albumFavBtn.waitFor({ timeout: 15000 });
       if ((await albumFavBtn.getAttribute('aria-pressed')) !== 'true') {
         await albumFavBtn.click();
-        await page.getByRole('button', { name: '♥ Favorited' }).waitFor();
+        await page.locator('.detail-header').getByRole('button', { name: 'В избранном', exact: true }).waitFor();
       }
 
       await page.goto(`${BASE}/library?tab=artists`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('link', { name: 'Aurora Echoes' }).first().click();
       await page.getByRole('heading', { name: 'Aurora Echoes' }).waitFor();
-      const artistFavBtn = page.locator('button[aria-pressed]', { hasText: /Favorite/ }).first();
+      const artistFavBtn = page.locator('.detail-header button[aria-pressed]', { hasText: /В избранн/ }).first();
       await artistFavBtn.waitFor({ timeout: 15000 });
       if ((await artistFavBtn.getAttribute('aria-pressed')) !== 'true') {
         await artistFavBtn.click();
-        await page.getByRole('button', { name: '♥ Favorited' }).waitFor();
+        await page.locator('.detail-header').getByRole('button', { name: 'В избранном', exact: true }).waitFor();
       }
 
       // Second tab in same context on /favorites receives live WS favorites.updated.
       const page2 = await newTrackedPage(ctxA, 'ctxA-second-tab');
       await page2.goto(`${BASE}/favorites`, { waitUntil: 'domcontentloaded' });
       await page2.getByText('Solar Flare').first().waitFor({ timeout: 15000 });
-      await page2.getByRole('tab', { name: /^Albums/ }).click();
+      await page2.getByRole('tab', { name: /^Альбомы/ }).click();
       await page2.locator('.card-title', { hasText: 'Neon Horizon' }).first().waitFor({ timeout: 10000 });
-      await page2.getByRole('tab', { name: /^Artists/ }).click();
+      await page2.getByRole('tab', { name: /^Исполнители/ }).click();
       await page2.locator('.card-title', { hasText: 'Aurora Echoes' }).first().waitFor({ timeout: 10000 });
       await snap(page2, '07-favorites-all-tabs');
 
       // Unfavorite album on tab 1 -> tab 2 updates via WS without manual reload.
       await page.goto(`${BASE}/albums/${tracksByTitle['Solar Flare'].album_id}`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: '♥ Favorited' }).click();
-      await page.getByRole('button', { name: '♡ Favorite' }).waitFor();
-      await page2.getByRole('tab', { name: /^Albums/ }).click();
+      await page.locator('.detail-header').getByRole('button', { name: 'В избранном', exact: true }).click();
+      await page.locator('.detail-header').getByRole('button', { name: 'В избранное', exact: true }).waitFor();
+      await page2.getByRole('tab', { name: /^Альбомы/ }).click();
       await pollUntil(async () => (await page2.locator('.card-title', { hasText: 'Neon Horizon' }).count()) === 0,
         8000, 200, 'second tab album favorite removed live via WebSocket');
       await page2.close();
@@ -853,54 +889,55 @@ async function main() {
       const pageB = await newTrackedPage(ctxFavB, 'ctxFavB');
       await uiLogin(pageB, BASE, userFav.username, userFav.password);
       await pageB.goto(`${BASE}/favorites`, { waitUntil: 'domcontentloaded' });
-      await pageB.getByRole('tab', { name: /Tracks \(0\)/ }).waitFor({ timeout: 10000 });
-      await pageB.getByText('No favorite tracks yet. Click ♡ on a track to add it here.').waitFor();
+      await pageB.getByRole('tab', { name: /Треки \(0\)/ }).waitFor({ timeout: 10000 });
+      await pageB.getByText('В избранном пока нет треков — нажмите на сердечко у трека, чтобы добавить его сюда.').waitFor();
       await pageB.goto(`${BASE}/playlists`, { waitUntil: 'domcontentloaded' });
-      await pageB.getByText('No playlists yet. Create one to collect your favorite tracks.').waitFor();
+      await pageB.getByText('Плейлистов пока нет. Создайте первый плейлист, чтобы собрать любимые треки.').waitFor();
     });
 
     await runStep('8. Playlists create, add tracks, reorder, play, export M3U, import M3U, share, delete', async () => {
       const plName = `E2E Mix ${RUN_ID}`;
       await page.goto(`${BASE}/playlists`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: /New playlist/ }).click();
-      await page.getByLabel('Name', { exact: true }).fill(plName);
-      await page.getByRole('button', { name: 'Create', exact: true }).click();
-      await page.getByText('Playlist created').waitFor();
+      await page.getByRole('button', { name: /Новый плейлист/ }).click();
+      await page.getByLabel('Название', { exact: true }).fill(plName);
+      await page.getByRole('button', { name: 'Создать плейлист', exact: true }).click();
+      await page.getByText('Плейлист создан').waitFor();
 
-      // Add 3 tracks through TrackList "Add to playlist" menu on Library.
+      // Add 3 tracks through TrackList "В плейлист" modal dialog on Library.
       await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
       await page.getByText('Solar Flare').first().waitFor();
       for (const title of ['Solar Flare', 'Midnight Circuit', 'Harbor Lights']) {
-        await page.getByRole('button', { name: `Add ${title} to playlist` }).click();
-        const menu = page.getByRole('dialog', { name: 'Add to playlist' });
-        await menu.getByRole('button', { name: plName }).click();
-        await page.getByText('Added to playlist').waitFor();
+        await page.getByRole('button', { name: `В плейлист: ${title}` }).click();
+        const menu = page.getByRole('dialog', { name: 'Добавить в плейлист' });
+        await menu.locator('button', { hasText: plName }).first().click();
+        await page.getByText('Добавлено в плейлист').waitFor();
+        await menu.waitFor({ state: 'detached' });
       }
 
       // Open playlist detail.
       await page.goto(`${BASE}/playlists`, { waitUntil: 'domcontentloaded' });
       const card = page.locator('.card', { hasText: plName });
-      await card.getByRole('link', { name: 'Open' }).click();
+      await card.getByRole('link', { name: 'Открыть' }).click();
       await page.getByRole('heading', { name: plName }).waitFor();
       await pollUntil(async () => (await page.locator('.track-list tbody tr').count()) === 3, 8000, 150, 'playlist has 3 tracks');
 
       // Play playlist track — regression check for normalized track_id -> Track.id.
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.getByRole('button', { name: 'Слушать', exact: true }).click();
       await pollUntil(async () => parseClock(await page.locator('.bottom-player .bp-progress span').first().textContent()) >= 1,
         8000, 200, 'playlist track actually streams and plays');
 
       // Reorder via Move up.
-      await page.getByRole('button', { name: 'Move Midnight Circuit up' }).click();
+      await page.getByRole('button', { name: 'Переместить выше: Midnight Circuit' }).click();
       await pollUntil(async () => (await page.locator('.track-list tbody tr .track-title').allTextContents())[0] === 'Midnight Circuit',
         8000, 150, 'Midnight Circuit moved to first row');
-      await page.getByRole('button', { name: 'Move Midnight Circuit down' }).click();
+      await page.getByRole('button', { name: 'Переместить ниже: Midnight Circuit' }).click();
       await pollUntil(async () => (await page.locator('.track-list tbody tr .track-title').allTextContents())[0] !== 'Midnight Circuit',
         8000, 150, 'Midnight Circuit moved down again');
 
       // Export M3U via authenticated blob download + direct API response check.
       const [download] = await Promise.all([
         page.waitForEvent('download', { timeout: 15000 }),
-        page.getByRole('button', { name: 'Export M3U8' }).click(),
+        page.getByRole('button', { name: 'Экспорт M3U8' }).click(),
       ]);
       assert(download.suggestedFilename().endsWith('.m3u8'), `download filename ${download.suggestedFilename()}`);
       const dlPath = await download.path();
@@ -908,63 +945,65 @@ async function main() {
       assert(dlContent.startsWith('#EXTM3U') && dlContent.includes('/api/v1/tracks/'), 'exported M3U8 content has EXT M3U header and stream URLs');
 
       // Share toggle on and off.
-      await page.getByRole('button', { name: 'Share', exact: true }).click();
-      await page.getByRole('button', { name: 'Disable share' }).waitFor({ timeout: 10000 });
-      await page.getByRole('button', { name: 'Disable share' }).click();
-      await page.getByRole('button', { name: 'Share', exact: true }).waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Поделиться', exact: true }).click();
+      await page.getByRole('button', { name: 'Закрыть доступ', exact: true }).waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Закрыть доступ', exact: true }).click();
+      await page.getByRole('button', { name: 'Поделиться', exact: true }).waitFor({ timeout: 10000 });
 
       // Import M3U via UI textarea (adds Velvet Static).
-      await page.getByRole('button', { name: 'Import M3U' }).click();
+      await page.getByRole('button', { name: 'Импорт M3U' }).click();
       const m3uText = `#EXTM3U\n#EXTINF:10,Aurora Echoes - Velvet Static\n/api/v1/tracks/${tracksByTitle['Velvet Static'].id}/stream\n`;
-      await page.getByLabel('M3U/M3U8 content').fill(m3uText);
-      await page.getByRole('button', { name: 'Import', exact: true }).click();
-      await page.getByText('Imported 1 track').waitFor({ timeout: 10000 });
+      await page.getByLabel('Содержимое M3U/M3U8').fill(m3uText);
+      await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
+      await page.getByText('Импортировано треков: 1').waitFor({ timeout: 10000 });
       await pollUntil(async () => (await page.locator('.track-list tbody tr').count()) === 4, 8000, 150, 'playlist now has 4 tracks after import');
       await snap(page, '08-playlist-detail');
 
       // Remove imported track.
-      await page.getByRole('button', { name: 'Remove Velvet Static' }).click();
+      await page.getByRole('button', { name: 'Удалить Velvet Static' }).click();
       await pollUntil(async () => (await page.locator('.track-list tbody tr').count()) === 3, 8000, 150, 'removed track from playlist');
 
       // Delete playlist via confirm dialog -> back to /playlists.
       page.once('dialog', (d) => void d.accept());
-      await page.getByRole('button', { name: 'Delete', exact: true }).click();
-      await page.getByRole('heading', { name: 'Playlists' }).waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.getByRole('heading', { name: 'Плейлисты' }).waitFor({ timeout: 10000 });
       assert((await page.locator('.card', { hasText: plName }).count()) === 0, 'deleted playlist gone from /playlists');
 
-      if (await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).count()) {
-        await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).click();
+      if (await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).count()) {
+        await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).click();
       }
     });
 
     await runStep('9. Profile settings (theme, crossfade, ReplayGain), real crossfade & remote WS settings & password change', async () => {
       await page.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
-      await page.getByLabel('Theme', { exact: true }).selectOption('light');
-      assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'light', 'light theme applied to html');
+      await page.getByLabel('Тема Catppuccin', { exact: true }).selectOption('latte');
+      assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'latte', 'Latte theme applied to html');
       await sleep(600);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByLabel('Theme', { exact: true }).waitFor();
-      assert(await page.getByLabel('Theme', { exact: true }).inputValue() === 'light', 'light theme persisted after reload');
-      await page.getByLabel('Theme', { exact: true }).selectOption('dark');
+      await page.getByLabel('Тема Catppuccin', { exact: true }).waitFor();
+      assert(await page.getByLabel('Тема Catppuccin', { exact: true }).inputValue() === 'latte', 'Latte theme persisted after reload');
+      await page.getByLabel('Тема Catppuccin', { exact: true }).selectOption('macchiato');
+      assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'macchiato', 'Macchiato theme applied');
+      await page.getByLabel('Тема Catppuccin', { exact: true }).selectOption('mocha');
       await sleep(600);
 
       // Crossfade & ReplayGain settings persist to server and reload.
-      await page.getByLabel('Crossfade duration').selectOption('3');
-      await page.getByLabel('ReplayGain loudness normalization').selectOption('track');
+      await page.getByLabel('Длительность кроссфейда').selectOption('3');
+      await page.getByLabel('Нормализация громкости ReplayGain').selectOption('track');
       await pollUntil(async () => {
         const me = await apiOk('GET', '/users/me');
         return Number(me.settings?.crossfade_seconds) === 3 && me.settings?.replaygain_mode === 'track';
       }, 8000, 200, 'crossfade_seconds=3 & replaygain_mode=track persisted to server');
       await page.reload({ waitUntil: 'domcontentloaded' });
-      assert(await page.getByLabel('Crossfade duration').inputValue() === '3', 'crossfade setting persisted after reload');
-      assert(await page.getByLabel('ReplayGain loudness normalization').inputValue() === 'track', 'replaygain setting persisted after reload');
+      assert(await page.getByLabel('Длительность кроссфейда').inputValue() === '3', 'crossfade setting persisted after reload');
+      assert(await page.getByLabel('Нормализация громкости ReplayGain').inputValue() === 'track', 'replaygain setting persisted after reload');
 
       // Real crossfade on 14s track -> auto-advance to next track inside 3s pre-end window.
       await page.goto(`${BASE}/albums/${tracksByTitle['Solar Flare'].album_id}`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Play Midnight Circuit' }).click();
+      await page.getByRole('button', { name: 'Слушать Midnight Circuit' }).click();
       await page.locator('.bottom-player .track-title').filter({ hasText: 'Midnight Circuit' }).waitFor();
       await sleep(1000);
-      await page.locator('.bottom-player input[aria-label="Seek"]').fill('11');
+      await page.locator('.bottom-player input[aria-label="Перемотка"]').fill('11');
       // Within crossfadeSeconds (3s), active UI track becomes Velvet Static via crossfade.
       await pollUntil(async () => (await page.locator('.bottom-player .track-title').textContent()) === 'Velvet Static',
         8000, 150, 'automatic crossfade advanced active track to Velvet Static');
@@ -975,20 +1014,20 @@ async function main() {
       await sleep(1300);
       const tB = parseClock(await page.locator('.bottom-player .bp-progress span').first().textContent());
       assert(tB > tA, `incoming track kept advancing after crossfade completed (${tA} -> ${tB})`);
-      assert(await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).count() === 1, 'still playing after crossfade');
+      assert(await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).count() === 1, 'still playing after crossfade');
       await snap(page, '09-after-crossfade');
-      await page.locator('.bottom-player').getByRole('button', { name: 'Pause' }).click();
+      await page.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).click();
 
       // Cross-device settings sync via direct API PATCH from "another device".
       await page.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
       await apiOk('PATCH', '/users/me', { body: { settings: { crossfade_seconds: 5, e2e_device_marker: `marker-${RUN_ID}` } } });
-      await pollUntil(async () => (await page.getByLabel('Crossfade duration').inputValue()) === '5',
+      await pollUntil(async () => (await page.getByLabel('Длительность кроссфейда').inputValue()) === '5',
         8000, 150, 'already-open web client applied remote PATCH crossfade_seconds=5 via WS');
-      assert(await page.getByLabel('ReplayGain loudness normalization').inputValue() === 'track',
+      assert(await page.getByLabel('Нормализация громкости ReplayGain').inputValue() === 'track',
         'unrelated local ReplayGain setting preserved during remote settings update');
 
       // Reset crossfade to 0 for deterministic later steps.
-      await page.getByLabel('Crossfade duration').selectOption('0');
+      await page.getByLabel('Длительность кроссфейда').selectOption('0');
       await sleep(700);
       const meAfter = await apiOk('GET', '/users/me');
       assert(Number(meAfter.settings.crossfade_seconds) === 0, 'crossfade reset to 0 on server');
@@ -1007,12 +1046,12 @@ async function main() {
       const oldRefresh = await pPw.evaluate(() => localStorage.getItem('musicbox.refresh_token'));
 
       await pPw.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
-      await pPw.getByLabel('Current password').fill(oldPass);
-      await pPw.getByLabel(/New password/).fill(newPass);
-      await pPw.getByRole('button', { name: 'Change password' }).click();
+      await pPw.getByLabel('Текущий пароль').fill(oldPass);
+      await pPw.getByLabel(/Новый пароль/).fill(newPass);
+      await pPw.getByRole('button', { name: 'Сменить пароль', exact: true }).click();
 
-      await pPw.getByRole('heading', { name: 'Welcome back' }).waitFor({ timeout: 10000 });
-      await pPw.getByText('Password changed. Please sign in again.').waitFor();
+      await pPw.getByRole('heading', { name: 'С возвращением' }).waitFor({ timeout: 10000 });
+      await pPw.getByText('Пароль изменён. Войдите снова.').waitFor();
       await snap(pPw, '10-password-changed-login-redirect');
       const tokensCleared = await pPw.evaluate(() => !localStorage.getItem('musicbox.access_token') && !localStorage.getItem('musicbox.refresh_token'));
       assert(tokensCleared, 'local tokens cleared after password change');
@@ -1022,14 +1061,14 @@ async function main() {
       assert(oldRefreshCheck.status === 401, `revoked old refresh token should give 401, got ${oldRefreshCheck.status}`);
 
       // Old password fails, new password succeeds.
-      await pPw.getByLabel('Username').fill(pwUser);
-      await pPw.getByLabel('Password').fill(oldPass);
-      await pPw.getByRole('button', { name: 'Sign in' }).click();
+      await pPw.getByLabel('Имя пользователя').fill(pwUser);
+      await pPw.getByLabel('Пароль').fill(oldPass);
+      await pPw.getByRole('button', { name: 'Войти', exact: true }).click();
       await pPw.getByRole('alert').waitFor();
       assert(pPw.url().includes('/login'), 'old password rejected after password change');
 
-      await pPw.getByLabel('Password').fill(newPass);
-      await pPw.getByRole('button', { name: 'Sign in' }).click();
+      await pPw.getByLabel('Пароль').fill(newPass);
+      await pPw.getByRole('button', { name: 'Войти', exact: true }).click();
       // RequireAuth saved from='/profile' on redirect, so re-login returns to original page.
       await pPw.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
       assert(await pPw.evaluate(() => Boolean(localStorage.getItem('musicbox.access_token'))), 'logged in with new password and access token stored');
@@ -1040,12 +1079,12 @@ async function main() {
       const rbUser = `rbuser_${RUN_ID}`;
       const rbPass = 'RbUserPass!123';
       await page.goto(`${BASE}/admin/users`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Control panel' }).waitFor();
-      await page.getByLabel('Username', { exact: true }).fill(rbUser);
-      await page.getByLabel('Password', { exact: true }).fill(rbPass);
-      await page.getByLabel('Display name', { exact: true }).fill('RBAC Initial');
-      await page.getByRole('button', { name: 'Create user' }).click();
-      await page.getByText('User created').waitFor();
+      await page.getByRole('heading', { name: 'Панель управления' }).waitFor();
+      await page.getByLabel('Имя пользователя', { exact: true }).fill(rbUser);
+      await page.getByLabel('Пароль', { exact: true }).fill(rbPass);
+      await page.getByLabel('Отображаемое имя', { exact: true }).fill('RBAC Initial');
+      await page.getByRole('button', { name: 'Создать пользователя', exact: true }).click();
+      await page.getByText('Пользователь создан').waitFor();
       await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).waitFor();
 
       const rbCreatedList = await apiOk('GET', '/admin/users?limit=100');
@@ -1054,11 +1093,11 @@ async function main() {
 
       // Edit display name via modal.
       const rbRow = page.locator('.admin-table').first().locator('tr', { hasText: rbUser });
-      await rbRow.getByRole('button', { name: 'Edit', exact: true }).click();
-      const editDialog = page.getByRole('dialog', { name: 'Edit user' });
-      await editDialog.getByLabel('Display name').fill('RBAC Updated');
-      await editDialog.getByRole('button', { name: 'Save' }).click();
-      await page.getByText('User updated').waitFor();
+      await rbRow.getByRole('button', { name: 'Изменить', exact: true }).click();
+      const editDialog = page.getByRole('dialog', { name: 'Редактирование пользователя' });
+      await editDialog.getByLabel('Отображаемое имя').fill('RBAC Updated');
+      await editDialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+      await page.getByText('Данные пользователя обновлены').waitFor();
       await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).filter({ hasText: 'RBAC Updated' }).waitFor();
 
       // Dedicated user for single-session revoke test.
@@ -1073,7 +1112,7 @@ async function main() {
 
       // Non-admin cannot open /admin or call admin API (403), and is not logged out by 403.
       await pRev.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
-      await pRev.getByRole('heading', { name: 'Home' }).waitFor();
+      await pRev.getByRole('heading', { name: 'Главная' }).waitFor();
       const adminFetchStatus = await pRev.evaluate(async () => {
         const tok = localStorage.getItem('musicbox.access_token');
         return (await fetch('/api/v1/admin/stats', { headers: { Authorization: `Bearer ${tok}` } })).status;
@@ -1086,20 +1125,20 @@ async function main() {
 
       // Admin edits role? (Keep non-admin.) Disable & enable non-admin via Admin UI on rbUser.
       const rbRowFresh = page.locator('.admin-table').first().locator('tr', { hasText: rbUser });
-      await rbRowFresh.getByRole('button', { name: 'Disable' }).click();
-      await page.getByText('User status updated').first().waitFor();
-      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Enable' }).waitFor({ timeout: 10000 });
-      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Enable' }).click();
-      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Disable' }).waitFor({ timeout: 10000 });
+      await rbRowFresh.getByRole('button', { name: 'Отключить', exact: true }).click();
+      await page.getByText('Статус пользователя изменён').first().waitFor();
+      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Включить', exact: true }).waitFor({ timeout: 10000 });
+      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Включить', exact: true }).click();
+      await page.locator('.admin-table').first().locator('tr', { hasText: rbUser }).getByRole('button', { name: 'Отключить', exact: true }).waitFor({ timeout: 10000 });
 
       // Admin session list -> revoke revUser session via UI.
-      const sessionsPanel = page.locator('.admin-panel').filter({ hasText: 'Active sessions' });
-      await sessionsPanel.getByRole('button', { name: 'Refresh' }).click();
+      const sessionsPanel = page.locator('.admin-panel').filter({ has: page.getByRole('heading', { name: 'Активные сессии' }) });
+      await sessionsPanel.getByRole('button', { name: 'Обновить', exact: true }).click();
       const revRow = sessionsPanel.locator('tbody tr', { hasText: revUser });
       await revRow.first().waitFor({ timeout: 10000 });
       assert((await sessionsPanel.locator('tbody tr', { hasText: revUser }).count()) === 1, 'expected exactly 1 active session for fresh revUser');
-      await revRow.first().getByRole('button', { name: 'Revoke' }).click();
-      await page.getByText('Session revoked').waitFor({ timeout: 10000 });
+      await revRow.first().getByRole('button', { name: 'Отозвать', exact: true }).click();
+      await page.getByText('Сессия завершена').waitFor({ timeout: 10000 });
       await pollUntil(async () => (await sessionsPanel.locator('tbody tr', { hasText: revUser }).count()) === 0,
         8000, 200, 'revoked session removed from Active sessions table');
 
@@ -1112,9 +1151,9 @@ async function main() {
         8000, 200, 'user WebSocket closed after admin session revocation');
 
       // Password reset modal copy reflects session revocation and closes on Escape.
-      await rbRowFresh.getByRole('button', { name: 'Reset password' }).click();
-      const resetDlg = page.getByRole('dialog', { name: 'Reset password' });
-      await resetDlg.getByText(/All active sessions for this user/).waitFor();
+      await rbRowFresh.getByRole('button', { name: 'Сброс пароля', exact: true }).click();
+      const resetDlg = page.getByRole('dialog', { name: 'Сброс пароля' });
+      await resetDlg.getByText(/активные сессии этого пользователя/).waitFor();
       await page.keyboard.press('Escape');
       await resetDlg.waitFor({ state: 'detached' });
     });
@@ -1122,69 +1161,85 @@ async function main() {
     await runStep('11. Admin all 5 views: dashboard, roots CRUD+scan, scan errors, metadata override/reset, logs, settings', async () => {
       // 1) Dashboard stats.
       await page.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Control panel' }).waitFor();
-      await page.getByText('Library roots').first().waitFor();
+      await page.getByRole('heading', { name: 'Панель управления' }).waitFor();
+      await page.getByText('Корни библиотеки').first().waitFor();
       const statValues = await page.locator('.stat-value').allTextContents();
-      assert(Number(statValues[1].replace(/,/g, '')) >= 5, `library tracks stat non-zero: ${statValues[1]}`);
+      assert(Number(statValues[1].replace(/[\s\u00a0\u202f]/g, '')) >= 5, `library tracks stat non-zero: ${statValues[1]}`);
       await snap(page, '11-admin-dashboard');
 
       // 2) Library roots add second dir via UI + scan that root + disable/enable.
       await page.goto(`${BASE}/admin/library`, { waitUntil: 'domcontentloaded' });
-      await page.getByLabel('Absolute directory path').fill(MUSIC_DIR2);
-      await page.getByLabel('Label (optional)').fill('Second Root E2E');
-      await page.getByRole('button', { name: 'Add root' }).click();
-      await page.getByText('Library root added').waitFor();
+      await page.getByLabel('Полный путь к папке').fill(MUSIC_DIR2);
+      await page.getByLabel('Подпись (необязательно)').fill('Second Root E2E');
+      await page.getByRole('button', { name: 'Добавить корень' }).click();
+      await page.getByText('Корень библиотеки добавлен').waitFor();
       const rootRow = page.locator('tr', { hasText: MUSIC_DIR2 });
       await rootRow.waitFor();
-      await rootRow.getByRole('button', { name: 'Scan', exact: true }).click();
-      await page.getByText(/Scan completed/).waitFor({ timeout: 60000 });
+      await rootRow.getByRole('button', { name: 'Сканировать', exact: true }).click();
+      await page.getByText(/Сканирование завершено/).waitFor({ timeout: 60000 });
       await pollUntil(async () => (await apiOk('GET', '/tracks?limit=100')).items.some((t) => t.title === 'Second Root Anthem'),
         10000, 250, 'Second Root Anthem indexed after root scan');
 
-      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Disable' }).click();
-      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Enable' }).waitFor({ timeout: 10000 });
-      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Enable' }).click();
-      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Disable' }).waitFor({ timeout: 10000 });
+      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Отключить', exact: true }).click();
+      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Включить', exact: true }).waitFor({ timeout: 10000 });
+      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Включить', exact: true }).click();
+      await page.locator('tr', { hasText: MUSIC_DIR2 }).getByRole('button', { name: 'Отключить', exact: true }).waitFor({ timeout: 10000 });
 
       // Full scan button.
-      await page.getByRole('button', { name: 'Scan all roots' }).click();
-      await page.getByText(/Scan completed/).first().waitFor({ timeout: 60000 });
+      await page.getByRole('button', { name: 'Сканировать все' }).click();
+      await page.getByText(/Сканирование завершено/).first().waitFor({ timeout: 60000 });
 
       // Scan errors dialog with real broken.mp3 error.
       const errRun = (await apiOk('GET', '/admin/library/scan/runs?limit=25')).items.find((r) => r.errors_count > 0);
       assert(errRun, 'found scan run with errors via API');
       // Rows: find a row whose 6th cell (Errors) is > 0 -> View errors.
-      const errorRows = page.locator('.admin-panel').filter({ hasText: 'Scan runs' }).locator('tbody tr');
+      const errorRows = page.locator('.admin-panel').filter({ has: page.getByRole('heading', { name: 'Запуски сканирования и ошибки' }) }).locator('tbody tr');
       const count = await errorRows.count();
       let clicked = false;
       for (let i = 0; i < count; i++) {
         const errsCell = await errorRows.nth(i).locator('td').nth(5).textContent();
         if (Number(errsCell) > 0) {
-          await errorRows.nth(i).getByRole('button', { name: 'View errors' }).click();
+          await errorRows.nth(i).getByRole('button', { name: 'Смотреть ошибки', exact: true }).click();
           clicked = true;
           break;
         }
       }
       assert(clicked, 'clicked View errors on a scan run with errors');
-      const errDialog = page.getByRole('dialog', { name: 'Scan errors' });
+      const errDialog = page.getByRole('dialog', { name: 'Ошибки сканирования' });
       await errDialog.getByText('broken.mp3').first().waitFor({ timeout: 10000 });
       await snap(page, '12-admin-scan-errors-broken-mp3');
       await page.keyboard.press('Escape');
       await errDialog.waitFor({ state: 'detached' });
 
       // Metadata override via UI + reset.
-      await page.getByRole('button', { name: 'Edit metadata for Solar Flare' }).click();
-      const metaDlg = page.getByRole('dialog', { name: 'Override metadata' });
-      await metaDlg.getByLabel('Title', { exact: true }).fill('Solar Flare Override E2E');
-      await metaDlg.getByRole('button', { name: 'Save override' }).click();
-      await page.getByText('Metadata override saved').waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Метаданные: Solar Flare', exact: true }).click();
+      const metaDlg = page.getByRole('dialog', { name: 'Метаданные трека' });
+      await metaDlg.getByLabel('Название', { exact: true }).fill('Solar Flare Override E2E');
+      await metaDlg.getByRole('button', { name: 'Сохранить', exact: true }).click();
+      await page.getByText('Метаданные трека обновлены').waitFor({ timeout: 10000 });
       await pollUntil(async () => {
         const t = await apiOk('GET', `/tracks/${tracksByTitle['Solar Flare'].id}`);
         return t.title === 'Solar Flare Override E2E';
       }, 8000, 200, 'catalog track reflects metadata override');
 
-      await page.getByRole('button', { name: /Reset metadata for Solar Flare/ }).click();
-      await page.getByText('Metadata override reset to scanned values').waitFor({ timeout: 10000 });
+      // Long unbroken title stress test in real UI list, then reset back to original.
+      const LONG_TITLE = 'SupercalifragilisticexpialidociousНеоновыйГоризонтОченьДлинноеНазваниеТрекаБезПробелов'.repeat(3);
+      await apiOk('PATCH', `/admin/library/tracks/${tracksByTitle['Solar Flare'].id}/metadata`, { body: { title: LONG_TITLE } });
+      await page.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
+      await pollUntil(async () => (await page.locator('.track-title').allTextContents()).some((t) => t === LONG_TITLE), 10000, 200, 'long title rendered in library');
+      await noOverflow(page, 'library with extreme unbroken track title');
+      const ellipsisOk = await page.locator('.track-title').evaluateAll((els) => els.filter((e) => e.textContent.length > 80).every((e) => {
+        const r = e.getBoundingClientRect();
+        const td = e.closest('td');
+        return getComputedStyle(e).textOverflow === 'ellipsis' && r.width > 20 && r.right <= td.getBoundingClientRect().right + 1;
+      }));
+      assert(ellipsisOk, 'long track title is ellipsized within its table cell');
+      await snap(page, '11b-long-title-no-overflow');
+
+      await page.goto(`${BASE}/admin/library`, { waitUntil: 'domcontentloaded' });
+      await page.locator(`button[aria-label="Сбросить метаданные: ${LONG_TITLE}"]`).waitFor({ timeout: 10000 });
+      await page.locator(`button[aria-label="Сбросить метаданные: ${LONG_TITLE}"]`).click();
+      await page.getByText('Переопределение метаданных сброшено — восстановлены данные из файла').waitFor({ timeout: 10000 });
       // Backend note: DELETE /admin/library/tracks/{id}/metadata currently clears metadata_override
       // JSONB to '{}' without re-reading original file tags into tracks.title (so title column keeps
       // overridden text until metadata re-extraction). Verify reset status/notice succeeded (above),
@@ -1197,9 +1252,9 @@ async function main() {
 
       // 3) Logs view & level filter.
       await page.goto(`${BASE}/admin/logs`, { waitUntil: 'domcontentloaded' });
-      await page.getByText('Server logs').waitFor();
+      await page.getByText('Журналы сервера').waitFor();
       await pollUntil(async () => (await page.locator('.log-row').count()) > 0, 10000, 200, 'server logs non-empty');
-      await page.getByLabel('Log level').selectOption('WARN');
+      await page.getByLabel('Уровень журнала').selectOption('WARN');
       await sleep(300);
       const warnRows = page.locator('.log-row');
       const wCount = await warnRows.count();
@@ -1207,7 +1262,7 @@ async function main() {
         const lvl = await warnRows.nth(i).locator('.log-level').textContent();
         assert(lvl === 'WARN', `WARN filter returned non-WARN row level ${lvl}`);
       }
-      await page.getByLabel('Log level').selectOption('ALL');
+      await page.getByLabel('Уровень журнала').selectOption('ALL');
 
       // 4) Settings view: non-secret runtime config only.
       const settingsResp = await apiRaw('GET', '/admin/settings');
@@ -1217,8 +1272,8 @@ async function main() {
       assert(!secretNeedles.some((sec) => settingsStr.includes(sec)),
         'admin settings JSON must not contain secrets');
       await page.goto(`${BASE}/admin/settings`, { waitUntil: 'domcontentloaded' });
-      await page.getByText('Server', { exact: true }).first().waitFor();
-      await page.getByText('Transcoding enabled').waitFor();
+      await page.getByText('Сервер', { exact: true }).first().waitFor();
+      await page.getByText('Транскодирование включено').waitFor();
       const bodyText = await page.locator('body').innerText();
       assert(!secretNeedles.some((sec) => bodyText.includes(sec)), 'admin settings page renders no secrets');
     });
@@ -1256,8 +1311,8 @@ async function main() {
       assert(beforeStatus === 200 || beforeStatus === 206, `signed stream works before logout (${beforeStatus})`);
       const oldAccess = await pS.evaluate(() => localStorage.getItem('musicbox.access_token'));
 
-      await pS.getByRole('button', { name: /Sign out/ }).first().click();
-      await pS.getByRole('heading', { name: 'Welcome back' }).waitFor({ timeout: 10000 });
+      await pS.getByRole('button', { name: 'Выйти из аккаунта' }).first().click();
+      await pS.getByRole('heading', { name: 'С возвращением' }).waitFor({ timeout: 10000 });
       // cache:'no-store' bypasses browser memory cache of the previous 206 Range response.
       const afterStatus = await pS.evaluate(async (u) => (await fetch(u, { headers: { Range: 'bytes=0-10' }, cache: 'no-store' })).status, signedUrl);
       assert(afterStatus === 401, `signed stream token must return 401 after logout, got ${afterStatus}`);
@@ -1277,11 +1332,11 @@ async function main() {
       await noOverflow(pm, 'mobile Home');
 
       // Open mobile drawer & navigate via drawer link -> drawer closes on route change.
-      await pm.getByRole('button', { name: 'Toggle navigation' }).click();
+      await pm.getByRole('button', { name: 'Переключить меню' }).click();
       await pm.locator('.sidebar.mobile-open').waitFor();
       await snap(pm, '13-mobile-drawer-open');
-      await pm.locator('.sidebar.mobile-open').getByRole('link', { name: 'Library' }).click();
-      await pm.getByRole('heading', { name: 'Library' }).waitFor();
+      await pm.locator('.sidebar.mobile-open').getByRole('link', { name: 'Медиатека' }).click();
+      await pm.getByRole('heading', { name: 'Медиатека' }).waitFor();
       await pollUntil(async () => (await pm.locator('.sidebar.mobile-open').count()) === 0, 5000, 100, 'mobile drawer closes on route change');
       await noOverflow(pm, 'mobile Library');
 
@@ -1293,23 +1348,23 @@ async function main() {
 
       // Play track on mobile & open fullscreen tabs incl lyrics & EQ.
       await pm.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-      await pm.getByRole('button', { name: 'Play Midnight Circuit' }).click();
+      await pm.getByRole('button', { name: 'Слушать Midnight Circuit' }).click();
       await noOverflow(pm, 'mobile playing bottom player');
-      await pm.getByRole('button', { name: /Open fullscreen player/ }).click();
-      const fsM = pm.getByRole('dialog', { name: 'Fullscreen player' });
+      await pm.getByRole('button', { name: /Открыть полноэкранный плеер/ }).first().click();
+      const fsM = pm.getByRole('dialog', { name: 'Полноэкранный плеер' });
       await fsM.waitFor();
       await noOverflow(pm, 'mobile fullscreen Now Playing');
-      await fsM.getByRole('tab', { name: 'Lyrics' }).click();
+      await fsM.getByRole('tab', { name: 'Текст', exact: true }).click();
       await sleep(300);
       await noOverflow(pm, 'mobile fullscreen Lyrics');
-      await fsM.getByRole('tab', { name: 'Equalizer' }).click();
+      await fsM.getByRole('tab', { name: 'Эквалайзер', exact: true }).click();
       await sleep(300);
       await noOverflow(pm, 'mobile fullscreen EQ');
-      await fsM.getByRole('tab', { name: 'Queue' }).click();
+      await fsM.getByRole('tab', { name: 'Очередь', exact: true }).click();
       await sleep(300);
       await noOverflow(pm, 'mobile fullscreen Queue');
       await snap(pm, '13-mobile-fullscreen');
-      await fsM.getByRole('button', { name: 'Close fullscreen player' }).click();
+      await fsM.getByRole('button', { name: 'Закрыть полноэкранный плеер' }).click();
       await fsM.waitFor({ state: 'detached' });
 
       // 360px narrow check.
@@ -1317,7 +1372,7 @@ async function main() {
       await pm.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
       await sleep(500);
       await noOverflow(pm, '360px Home');
-      await pm.getByRole('button', { name: /Open fullscreen player/ }).click();
+      await pm.getByRole('button', { name: /Открыть полноэкранный плеер/ }).first().click();
       await fsM.waitFor();
       await noOverflow(pm, '360px Fullscreen');
       await pm.keyboard.press('Escape');
@@ -1344,21 +1399,21 @@ async function main() {
         await pCsp.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
         const servedCsp = await pCsp.evaluate(() => document.contentType);
         void servedCsp;
-        await pCsp.getByLabel('Username').fill(ADMIN_USER);
-        await pCsp.getByLabel('Password').fill(ADMIN_PASSWORD);
-        await pCsp.getByRole('button', { name: 'Sign in' }).click();
-        await pCsp.getByRole('heading', { name: 'Home' }).waitFor({ timeout: 15000 });
+        await pCsp.getByLabel('Имя пользователя').fill(ADMIN_USER);
+        await pCsp.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+        await pCsp.getByRole('button', { name: 'Войти', exact: true }).click();
+        await pCsp.getByRole('heading', { name: 'Главная' }).waitFor({ timeout: 15000 });
 
         await pCsp.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' });
-        await pCsp.getByRole('button', { name: 'Play Midnight Circuit' }).click();
+        await pCsp.getByRole('button', { name: 'Слушать Midnight Circuit' }).click();
         await pollUntil(async () => parseClock(await pCsp.locator('.bottom-player .bp-progress span').first().textContent()) >= 1,
           10000, 200, 'audio playback advances under strict CSP');
-        await pCsp.locator('.bottom-player').getByRole('button', { name: 'Equalizer' }).click();
-        await pCsp.getByLabel('EQ preset').selectOption('Vocal');
+        await pCsp.locator('.bottom-player').getByRole('button', { name: 'Открыть эквалайзер' }).click();
+        await pCsp.getByLabel('Пресет эквалайзера').selectOption('Vocal');
         await pCsp.keyboard.press('Escape');
         await pollUntil(async () => pCsp.evaluate(() => (window.__mbSockets || []).some((s) => s.readyState === 1)),
           8000, 200, 'WebSocket connected under CSP connect-src self');
-        await pCsp.locator('.bottom-player').getByRole('button', { name: 'Pause' }).click();
+        await pCsp.locator('.bottom-player').getByRole('button', { name: 'Пауза', exact: true }).click();
         notes.push(`Strict CSP verified via real HTTP header from proxy: ${strictCsp}`);
       } finally {
         injectedCsp = '';

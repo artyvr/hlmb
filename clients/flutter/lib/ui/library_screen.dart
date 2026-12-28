@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/models.dart';
+import '../core/api_client.dart';
+import '../core/i18n.dart';
 import '../state/library_controller.dart';
 import '../state/player_controller.dart';
 import '../state/providers.dart';
@@ -34,11 +35,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           controller: _tabs,
           isScrollable: true,
           tabs: const [
-            Tab(text: 'Tracks'),
-            Tab(text: 'Albums'),
-            Tab(text: 'Artists'),
-            Tab(text: 'Favorites'),
-            Tab(text: 'History'),
+            Tab(text: 'Треки'),
+            Tab(text: 'Альбомы'),
+            Tab(text: 'Исполнители'),
+            Tab(text: 'Избранное'),
+            Tab(text: 'История'),
           ],
         ),
         Expanded(
@@ -67,7 +68,7 @@ class _TracksTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tracks = library.tracks;
-    if (tracks.isEmpty) return const EmptyState('No tracks in the library');
+    if (tracks.isEmpty) return const EmptyState('В медиатеке пока нет треков');
     return ListView.builder(
       itemCount: tracks.length,
       itemBuilder: (_, i) {
@@ -77,7 +78,7 @@ class _TracksTab extends StatelessWidget {
           onPlay: () => library.playTrackList(tracks, i),
           onFavorite: () => library.toggleFavorite('track', track.id),
           isFavorite: library.favoriteTracks.contains(track.id),
-          onAddToPlaylist: () => _showAddToPlaylistDialog(context, track),
+          onAddToPlaylist: () => showAddToPlaylistDialog(context, track: track),
           isCurrent: player.current?.id == track.id,
           isPlaying: player.playing,
         );
@@ -94,18 +95,21 @@ class _AlbumsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (library.albums.isEmpty) {
-      return const EmptyState('No albums in the library');
+      return const EmptyState('В медиатеке пока нет альбомов');
     }
     return ListView.separated(
       itemCount: library.albums.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => Divider(height: 1, color: Theme.of(context).dividerColor),
       itemBuilder: (_, i) {
         final album = library.albums[i];
         return ListTile(
           leading: CoverArt(coverPath: album.coverPath, size: 52),
-          title: Text(album.title),
+          title: Text(album.title,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-              '${album.albumArtist}${album.year == null ? '' : ' · ${album.year}'} · ${album.trackCount} tracks'),
+              '${album.albumArtist}${album.year == null ? '' : ' · ${album.year}'} · ${tracksCount(album.trackCount)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
           onTap: () =>
               Navigator.of(context).pushNamed('/album', arguments: album),
         );
@@ -122,18 +126,21 @@ class _ArtistsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (library.artists.isEmpty) {
-      return const EmptyState('No artists in the library');
+      return const EmptyState('В медиатеке пока нет исполнителей');
     }
     return ListView.separated(
       itemCount: library.artists.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => Divider(height: 1, color: Theme.of(context).dividerColor),
       itemBuilder: (_, i) {
         final artist = library.artists[i];
         return ListTile(
-          leading: CoverArt(coverPath: artist.coverPath, size: 52),
-          title: Text(artist.name),
-          subtitle:
-              Text('${artist.albumCount} albums · ${artist.trackCount} tracks'),
+          leading: CoverArt(coverPath: artist.coverPath, size: 52, radius: 26),
+          title: Text(artist.name,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+              '${albumsCount(artist.albumCount)} · ${tracksCount(artist.trackCount)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
           onTap: () =>
               Navigator.of(context).pushNamed('/artist', arguments: artist),
         );
@@ -154,8 +161,8 @@ class _FavoritesTab extends StatelessWidget {
         .where((t) => library.favoriteTracks.contains(t.id))
         .toList();
     if (tracks.isEmpty) {
-      return const EmptyState('No favorite tracks yet',
-          icon: Icons.favorite_border);
+      return const EmptyState('В избранном пока нет треков — нажмите на сердечко у трека',
+          icon: Icons.favorite_border_rounded);
     }
     return ListView.builder(
       itemCount: tracks.length,
@@ -179,7 +186,7 @@ class _HistoryTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (library.history.isEmpty) {
-      return const EmptyState('No play history yet', icon: Icons.history);
+      return const EmptyState('Прослушиваний пока не было', icon: Icons.history_rounded);
     }
     return Column(
       children: [
@@ -187,34 +194,71 @@ class _HistoryTab extends ConsumerWidget {
           alignment: Alignment.centerRight,
           child: TextButton.icon(
             onPressed: () async {
-              await library.clearHistory();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('History cleared')));
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Очистить историю?'),
+                  content: const Text(
+                      'История прослушиваний будет удалена безвозвратно.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('Отмена')),
+                    FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text('Очистить')),
+                  ],
+                ),
+              );
+              if (ok != true || !context.mounted) return;
+              try {
+                await library.clearHistory();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('История очищена')));
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(userErrorText(e, 'Не удалось очистить историю'))));
+                }
               }
             },
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Clear history'),
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('Очистить историю'),
           ),
         ),
         Expanded(
           child: ListView.separated(
             itemCount: library.history.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
+            separatorBuilder: (_, __) => Divider(height: 1, color: Theme.of(context).dividerColor),
             itemBuilder: (_, i) {
               final entry = library.history[i];
               return ListTile(
-                title: Text(entry.title),
+                title: Text(entry.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                    '${entry.artist} · ${entry.device} · ${entry.playedAt}'),
+                    '${entry.artist} · ${relativeTimeRu(entry.playedAt)}${entry.device.isNotEmpty ? ' · ${entry.device}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
                 trailing: entry.trackId == null
                     ? null
-                    : IconButton(
-                        icon: const Icon(Icons.play_arrow),
+                    : compactIconButton(
+                        icon: Icons.play_arrow_rounded,
+                        tooltip: 'Слушать ${entry.title}',
                         onPressed: () async {
-                          final track =
-                              await ref.read(apiProvider).track(entry.trackId!);
-                          await library.playTrackList([track], 0);
+                          try {
+                            final track = await ref
+                                .read(apiProvider)
+                                .track(entry.trackId!);
+                            await library.playTrackList([track], 0);
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  content: Text(userErrorText(
+                                      e, 'Не удалось воспроизвести трек'))));
+                            }
+                          }
                         },
                       ),
               );
@@ -223,33 +267,5 @@ class _HistoryTab extends ConsumerWidget {
         ),
       ],
     );
-  }
-}
-
-Future<void> _showAddToPlaylistDialog(BuildContext context, Track track) async {
-  final container = ProviderScope.containerOf(context);
-  final playlists = container.read(libraryProvider).playlists;
-  if (playlists.isEmpty) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Create a playlist first')));
-    return;
-  }
-  final picked = await showDialog<Playlist>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      title: const Text('Add to playlist'),
-      children: playlists
-          .map((p) => SimpleDialogOption(
-                onPressed: () => Navigator.of(ctx).pop(p),
-                child: Text(p.name),
-              ))
-          .toList(),
-    ),
-  );
-  if (picked == null || !context.mounted) return;
-  await container.read(apiProvider).addPlaylistTrack(picked.id, track.id);
-  if (context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Added to ${picked.name}')));
   }
 }

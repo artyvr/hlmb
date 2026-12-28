@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
+import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../utils/format';
 import { useAsync } from '../../utils/useAsync';
 
@@ -23,32 +24,36 @@ export function AdminLogsPage() {
   return (
     <div className="admin-panel">
       <div className="section-header">
-        <h2>Server logs</h2>
+        <h2>Журналы сервера</h2>
         <div className="spacer" />
         <label className="row" style={{ gap: 6, fontSize: 12 }}>
           <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} />
-          Auto-refresh (10s)
+          Автообновление (10 с)
         </label>
-        <select className="select" style={{ width: 'auto' }} value={limit} onChange={(e) => setLimit(Number(e.target.value))} aria-label="Log limit">
-          <option value={50}>Last 50</option>
-          <option value={200}>Last 200</option>
-          <option value={500}>Last 500</option>
-          <option value={1000}>Last 1000</option>
+        <select className="select" style={{ width: 'auto' }} value={limit} onChange={(e) => setLimit(Number(e.target.value))} aria-label="Лимит записей">
+          <option value={50}>Последние 50</option>
+          <option value={200}>Последние 200</option>
+          <option value={500}>Последние 500</option>
+          <option value={1000}>Последние 1000</option>
         </select>
-        <select className="select" style={{ width: 'auto' }} value={level} onChange={(e) => setLevel(e.target.value as (typeof LEVELS)[number])} aria-label="Log level">
-          {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+        <select className="select" style={{ width: 'auto' }} value={level} onChange={(e) => setLevel(e.target.value as (typeof LEVELS)[number])} aria-label="Уровень журнала">
+          {LEVELS.map((l) => <option key={l} value={l}>{l === 'ALL' ? 'Все' : l}</option>)}
         </select>
-        <button className="btn small" onClick={() => logs.reload()}>Refresh</button>
+        <button className="btn small" onClick={() => logs.reload()}>
+          <Icon name="refresh" size={13} /> Обновить
+        </button>
       </div>
-      {logs.error && <div className="error-banner">{logs.error}</div>}
-      {logs.loading && !logs.data && <div className="center-state">Loading logs…</div>}
-      <p className="track-sub">Most recent in-memory log entries, newest first. Full logs are written to stdout (and the logs volume in Docker Compose).</p>
+
+      {logs.error && <div className="error-banner" role="alert">{logs.error}</div>}
+      {logs.loading && !logs.data && <div className="center-state">Загрузка журналов…</div>}
+      <p className="track-sub">Последние записи из буфера памяти сервера, сначала новые. Полный поток журналов выводится в stdout контейнера. Служебные тексты журналов формируются сервером.</p>
+
       <div className="log-list">
         {entries.map((entry, i) => (
           <div className="log-row" key={`${entry.time}-${i}`}>
             <span className="track-sub">{formatDateTime(entry.time)}</span>
             <span className={`log-level ${entry.level}`}>{entry.level}</span>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="log-msg">{entry.message}</div>
               {entry.attrs && Object.keys(entry.attrs).length > 0 && (
                 <div className="log-attrs mono">{JSON.stringify(entry.attrs)}</div>
@@ -57,7 +62,7 @@ export function AdminLogsPage() {
           </div>
         ))}
       </div>
-      {!logs.loading && entries.length === 0 && <div className="empty-state">No log entries match the selected filter.</div>}
+      {!logs.loading && entries.length === 0 && <div className="empty-state">Записи не найдены для выбранного фильтра.</div>}
     </div>
   );
 }

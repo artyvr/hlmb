@@ -3,16 +3,17 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { initials } from '../utils/format';
+import { Icon, LogoMark, type IconName } from './Icon';
 
-const mainLinks = [
-  { to: '/', label: 'Home', icon: '⌂', end: true },
-  { to: '/search', label: 'Search', icon: '⌕' },
-  { to: '/library', label: 'Library', icon: '♫' },
+const mainLinks: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
+  { to: '/', label: 'Главная', icon: 'home', end: true },
+  { to: '/search', label: 'Поиск', icon: 'search' },
+  { to: '/library', label: 'Медиатека', icon: 'library' },
 ];
-const collectionLinks = [
-  { to: '/playlists', label: 'Playlists', icon: '▤' },
-  { to: '/favorites', label: 'Favorites', icon: '♥' },
-  { to: '/history', label: 'History', icon: '◷' },
+const collectionLinks: Array<{ to: string; label: string; icon: IconName }> = [
+  { to: '/playlists', label: 'Плейлисты', icon: 'listMusic' },
+  { to: '/favorites', label: 'Избранное', icon: 'heart' },
+  { to: '/history', label: 'История', icon: 'history' },
 ];
 
 type SidebarProps = {
@@ -22,13 +23,13 @@ type SidebarProps = {
 
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     onClose();
-    // Close the mobile drawer when the route changes.
+    // Close mobile drawer on route change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -44,47 +45,57 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
   return (
     <>
       {mobileOpen && <div className="mobile-nav-backdrop" onClick={onClose} aria-hidden />}
-      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Main navigation">
-      <div className="brand">
-        <span className="brand-mark">M</span>
-        <span>MusicBox</span>
-      </div>
-      <nav className="nav-section">
-        {mainLinks.map((l) => (
-          <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden>{l.icon}</span><span>{l.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-      <div className="nav-label">Your music</div>
-      <nav className="nav-section">
-        {collectionLinks.map((l) => (
-          <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden>{l.icon}</span><span>{l.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-      {user?.role === 'admin' && (
-        <nav className="nav-section">
-          <div className="nav-label">Administration</div>
-          <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden>⚙</span><span>Admin panel</span>
-          </NavLink>
-        </nav>
-      )}
-      <div className="sidebar-footer">
-        <button className="btn ghost small" onClick={toggleTheme} aria-label="Toggle theme">
-          <span className="nav-icon">{theme === 'dark' ? '☀' : '☾'}</span>
-          <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
-        </button>
-        <NavLink to="/profile" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <span className="avatar">{initials(user?.display_name || user?.username || 'U')}</span>
-          <span className="user-meta">{user?.display_name || user?.username}</span>
+      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Основная навигация">
+        <NavLink to="/" className="brand" onClick={onClose} aria-label="MusicBox — на главную">
+          <LogoMark size={34} />
+          <span>MusicBox</span>
         </NavLink>
-        <button className="btn ghost small" onClick={() => void logout().then(() => navigate('/login'))}>
-          <span className="nav-icon">↪</span><span>Sign out</span>
-        </button>
-      </div>
+
+        <nav className="nav-section" aria-label="Основные разделы">
+          {mainLinks.map((l) => (
+            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} title={l.label}>
+              <span className="nav-icon"><Icon name={l.icon} size={19} /></span>
+              <span>{l.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="nav-label">Моя музыка</div>
+        <nav className="nav-section" aria-label="Моя музыка">
+          {collectionLinks.map((l) => (
+            <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} title={l.label}>
+              <span className="nav-icon"><Icon name={l.icon} size={19} /></span>
+              <span>{l.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        {user?.role === 'admin' && (
+          <nav className="nav-section" aria-label="Администрирование">
+            <div className="nav-label">Администрирование</div>
+            <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} title="Панель управления">
+              <span className="nav-icon"><Icon name="shield" size={19} /></span>
+              <span>Панель управления</span>
+            </NavLink>
+          </nav>
+        )}
+
+        <div className="sidebar-footer">
+          <button className="btn ghost small" onClick={toggleTheme} aria-label="Переключить светлую и тёмную тему" title={isDark ? 'Светлая тема (Catppuccin Latte)' : 'Тёмная тема (Catppuccin Mocha)'}>
+            <span className="nav-icon"><Icon name={isDark ? 'sun' : 'moon'} size={17} /></span>
+            <span>{isDark ? 'Светлая тема' : 'Тёмная тема'}</span>
+          </button>
+
+          <NavLink to="/profile" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} title="Профиль и настройки" aria-label="Профиль и настройки">
+            <span className="avatar">{initials(user?.display_name || user?.username || 'П')}</span>
+            <span className="user-meta">{user?.display_name || user?.username}</span>
+          </NavLink>
+
+          <button className="btn ghost small" onClick={() => void logout().then(() => navigate('/login'))} title="Выйти из аккаунта" aria-label="Выйти из аккаунта">
+            <span className="nav-icon"><Icon name="logOut" size={17} /></span>
+            <span>Выйти</span>
+          </button>
+        </div>
       </aside>
     </>
   );

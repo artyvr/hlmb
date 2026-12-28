@@ -247,7 +247,11 @@ func TestTranscodeConcurrencyCapAndBusy(t *testing.T) {
 		close(started)
 		_, _, firstErr = tc2.GetOrCreate(context.Background(), pA, "mp3", "192k")
 	}()
-	<-started
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for transcode job start signal")
+	}
 	// Wait until first job is actually running ffmpeg.
 	deadline := time.Now().Add(2 * time.Second)
 	for env.maxRunning() < 1 && time.Now().Before(deadline) {
@@ -322,7 +326,7 @@ func TestTranscodeErrorsAreUniformAndCleanTemps(t *testing.T) {
 	defer srv.Close()
 	req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
 	req.Header.Set("Range", "bytes=10-109")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

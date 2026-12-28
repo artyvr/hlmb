@@ -40,7 +40,7 @@ func rawRequestG(method, fullURL, token string, body []byte, headers map[string]
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient.Do(req)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -438,7 +438,11 @@ func TestLoadConcurrentRangeStreamingAndTranscode(t *testing.T) {
 	}
 	wg.Wait()
 	close(stopSample)
-	<-samplerDone
+	select {
+	case <-samplerDone:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for samplerDone")
+	}
 
 	for i := 0; i < burst; i++ {
 		if tcodes[i] != 200 || !bytes.Equal(outputs[i], outputs[0]) {
@@ -491,7 +495,11 @@ func TestLoadConcurrentRangeStreamingAndTranscode(t *testing.T) {
 	}
 	wg.Wait()
 	close(stopSample2)
-	<-samplerDone2
+	select {
+	case <-samplerDone2:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for samplerDone2")
+	}
 	if maxDistinct.Load() > 2 {
 		t.Errorf("distinct transcodes exceeded MaxConcurrency=2: observed max=%d", maxDistinct.Load())
 	}
@@ -529,7 +537,7 @@ func TestLoadConcurrentStreamCapBurst(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/stream/"+trackID.String(), nil)
 		req.Header.Set("Authorization", "Bearer "+env.adminTok)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := testHTTPClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

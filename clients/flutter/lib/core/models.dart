@@ -145,8 +145,8 @@ class Track {
     final m = Json.asMap(value);
     return Track(
       id: Json.str(m, 'id', Json.str(m, 'track_id')),
-      title: Json.str(m, 'title', 'Untitled'),
-      artist: Json.str(m, 'artist', 'Unknown artist'),
+      title: Json.str(m, 'title', 'Без названия'),
+      artist: Json.str(m, 'artist', 'Неизвестный исполнитель'),
       album: Json.str(m, 'album'),
       albumArtist: Json.str(m, 'album_artist'),
       albumId: Json.nullableStr(m, 'album_id'),
@@ -204,7 +204,7 @@ class Track {
   String subtitle() => [artist, album, year?.toString()]
       .where((s) => s != null && s.isNotEmpty)
       .join(' · ');
-  String displayTitle() => title.isEmpty ? 'Untitled' : title;
+  String displayTitle() => title.isEmpty ? 'Без названия' : title;
 }
 
 class Album {
@@ -222,7 +222,7 @@ class Album {
     final m = Json.asMap(value);
     return Album(
       id: Json.str(m, 'id'),
-      title: Json.str(m, 'title', 'Untitled'),
+      title: Json.str(m, 'title', 'Без названия'),
       albumArtist: Json.str(m, 'album_artist'),
       year: Json.nullableInteger(m, 'year'),
       genre: Json.str(m, 'genre'),
@@ -253,7 +253,7 @@ class Artist {
     final m = Json.asMap(value);
     return Artist(
       id: Json.str(m, 'id'),
-      name: Json.str(m, 'name', 'Unknown artist'),
+      name: Json.str(m, 'name', 'Неизвестный исполнитель'),
       albumCount: Json.integer(m, 'album_count'),
       trackCount: Json.integer(m, 'track_count'),
       coverPath: Json.nullableStr(m, 'cover_path'),

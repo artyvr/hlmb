@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext';
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <div className="center-state">Loading…</div>;
+  if (loading) return <div className="center-state">Загрузка…</div>;
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   return <>{children}</>;
 }

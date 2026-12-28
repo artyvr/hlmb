@@ -74,11 +74,11 @@ describe('authentication flow', () => {
 
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('heading', { name: 'Welcome back' });
+    await screen.findByRole('heading', { name: 'С возвращением' });
 
-    await user.type(screen.getByLabelText('Username'), 'alice');
-    await user.type(screen.getByLabelText('Password'), 'secret');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Имя пользователя'), 'alice');
+    await user.type(screen.getByLabelText('Пароль'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Войти' }));
 
     await screen.findByTestId('who');
     expect(screen.getByTestId('who')).toHaveTextContent('alice');
@@ -88,7 +88,7 @@ describe('authentication flow', () => {
     await waitFor(() => expect(screen.getByTestId('display')).toHaveTextContent('Alice Updated'));
 
     await user.click(screen.getByText('signout'));
-    await screen.findByRole('heading', { name: 'Welcome back' });
+    await screen.findByRole('heading', { name: 'С возвращением' });
     expect(tokens.access).toBeNull();
     expect(tokens.refresh).toBeNull();
   });
@@ -99,7 +99,7 @@ describe('authentication flow', () => {
     vi.spyOn(api, 'getMe').mockRejectedValue(new ApiError(401, 'unauthorized', 'invalid token'));
 
     render(<App />);
-    await screen.findByRole('heading', { name: 'Welcome back' });
+    await screen.findByRole('heading', { name: 'С возвращением' });
     await waitFor(() => expect(tokens.access).toBeNull());
     expect(tokens.cachedUser).toBeNull();
   });
@@ -212,6 +212,6 @@ describe('authentication flow', () => {
       expect(s.theme).toBe('light');
       expect(s.volume).toBe(0.25);
     });
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('latte');
   });
 });

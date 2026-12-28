@@ -47,9 +47,10 @@ jobs:
       dockerhub_namespace: ${{ steps.meta.outputs.dockerhub_namespace }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Compute and validate version metadata
+        id: meta
         env:
           VERSION_LABEL: ${{ inputs.version_label }}
           INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
@@ -120,28 +121,28 @@ jobs:
         env:
           POSTGRES_USER: musicbox
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: musicbox
+          POSTGRES_DB: musicbox_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U musicbox -d musicbox"
+          --health-cmd "pg_isready -U musicbox -d musicbox_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
-      MUSICBOX_TEST_DATABASE_URL: postgres://musicbox:postgres@localhost:5432/musicbox?sslmode=disable
+      MUSICBOX_TEST_DATABASE_URL: postgres://musicbox:postgres@localhost:5432/musicbox_test?sslmode=disable
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -165,7 +166,7 @@ jobs:
         working-directory: backend
         run: |
           go vet ./...
-          go test -race -count=1 ./...
+          python3 ../scripts/go-test-ci.py -- go test -race -count=1 -timeout=5m ./...
 
       - name: OpenAPI strict parity (sequential — after go test completes)
         run: python3 scripts/verify-openapi.py --include-infra --strict-param-names --strict-security
@@ -196,10 +197,10 @@ jobs:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -325,7 +326,7 @@ jobs:
           rm -f "${RUNNER_TEMP:-/tmp}/musicbox-upload-keystore.jks"
 
       - name: Upload Android release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-release
           path: release-assets/
@@ -341,7 +342,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -367,7 +368,7 @@ jobs:
             -OutputDir "release-assets"
 
       - name: Upload Windows release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-release
           path: release-assets/
@@ -383,7 +384,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Linux desktop toolchain and audio plugin deps
         run: |
@@ -424,7 +425,7 @@ jobs:
           ls -lh release-assets
 
       - name: Upload Linux release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-release
           path: release-assets/
@@ -441,10 +442,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all client artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: '*-release'
           path: downloaded-artifacts
@@ -464,9 +465,15 @@ jobs:
           find downloaded-artifacts -maxdepth 2 -type f ! -name '*.sha256' -exec cp {} release-assets/ \;
           cp docker-compose.hub.yml release-assets/docker-compose.hub.yml
 
-          PKG_COUNT="$(find release-assets -maxdepth 1 -type f -name 'musicbox-*' | wc -l)"
-          if [[ "$PKG_COUNT" -ne 8 ]]; then
-            echo "::error::Expected 8 client packages (4 APK, 1 AAB, 1 zip, 1 tar.gz, 1 deb), found $PKG_COUNT:"
+          # Count by package extension so both hyphenated names (musicbox-*.zip/.apk/.tar.gz)
+          # and the Debian name with underscore (musicbox_<ver>_amd64.deb) are included.
+          COUNT_APK="$(find release-assets -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          COUNT_AAB="$(find release-assets -maxdepth 1 -type f -name '*.aab' | wc -l)"
+          COUNT_ZIP="$(find release-assets -maxdepth 1 -type f -name '*.zip' | wc -l)"
+          COUNT_TAR="$(find release-assets -maxdepth 1 -type f -name '*.tar.gz' | wc -l)"
+          COUNT_DEB="$(find release-assets -maxdepth 1 -type f -name '*.deb' | wc -l)"
+          if [[ "$COUNT_APK" -ne 4 || "$COUNT_AAB" -ne 1 || "$COUNT_ZIP" -ne 1 || "$COUNT_TAR" -ne 1 || "$COUNT_DEB" -ne 1 ]]; then
+            echo "::error::Expected 4 APK, 1 AAB, 1 zip, 1 tar.gz, 1 deb — got APK=$COUNT_APK AAB=$COUNT_AAB ZIP=$COUNT_ZIP TAR=$COUNT_TAR DEB=$COUNT_DEB:"
             ls -la release-assets
             exit 1
           fi

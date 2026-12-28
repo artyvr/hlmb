@@ -6,6 +6,7 @@ import { RequireAuth } from './auth/RequireAuth';
 import { AdminLayout } from './components/AdminLayout';
 import { BottomPlayer, type FullscreenTab } from './components/BottomPlayer';
 import { FullscreenPlayer } from './components/FullscreenPlayer';
+import { Icon } from './components/Icon';
 import { Sidebar } from './components/Sidebar';
 import { PlayerProvider } from './player/PlayerContext';
 import { AlbumDetailPage } from './pages/AlbumDetailPage';
@@ -40,7 +41,7 @@ function Shell() {
     setFullscreen(true);
   };
 
-  if (loading) return <div className="center-state">Loading…</div>;
+  if (loading) return <div className="center-state">Загрузка…</div>;
 
   return (
     <Routes>
@@ -54,14 +55,18 @@ function Shell() {
                 <button
                   className="btn ghost small mobile-menu-btn"
                   onClick={() => setMobileNavOpen((v) => !v)}
-                  aria-label="Toggle navigation"
+                  aria-label="Переключить меню"
+                  title="Меню"
                   aria-expanded={mobileNavOpen}
                 >
-                  ☰
+                  <Icon name="menu" size={20} />
                 </button>
-                <Link to="/search" className="track-sub" aria-label="Go to search">⌕ Search your library…</Link>
+                <Link to="/search" className="topbar-search" aria-label="Перейти к поиску">
+                  <Icon name="search" size={16} />
+                  <span>Поиск по медиатеке…</span>
+                </Link>
                 <div className="spacer" />
-                <Link to="/profile" className="pill">{user?.display_name || user?.username}</Link>
+                <Link to="/profile" className="pill topbar-user" title="Профиль и настройки">{user?.display_name || user?.username}</Link>
               </header>
               <Routes>
                 <Route path="/" element={<HomePage />} />

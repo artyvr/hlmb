@@ -129,10 +129,10 @@ class Capabilities {
   }
 
   String get backgroundPlaybackLabel {
-    if (!backgroundPlayback) return 'Not available';
+    if (!backgroundPlayback) return 'Недоступно';
     if (platform == 'android' || platform == 'ios') {
-      return 'Supported (audio_service background audio)';
+      return 'Поддерживается (фоновое аудио audio_service)';
     }
-    return 'Plays while app is open/unfocused (stops on app exit)';
+    return 'Играет, пока приложение открыто или свёрнуто (останавливается при выходе)';
   }
 }

@@ -94,7 +94,7 @@ describe('api client', () => {
       jsonResponse({ error: { code: 'unauthorized', message: 'Session revoked' } }, 401),
     ));
     await expect(request('/users/me')).rejects.toMatchObject({
-      status: 401, code: 'unauthorized', message: 'Session revoked',
+      status: 401, code: 'unauthorized', message: 'Требуется вход в учётную запись',
     } satisfies Partial<ApiError>);
     expect(tokens.access).toBeNull();
   });
@@ -169,7 +169,7 @@ describe('api client', () => {
     await expect(request('/tracks')).rejects.toMatchObject({
       status: 0, code: 'network_error',
     } satisfies Partial<ApiError>);
-    await expect(request('/tracks')).rejects.toThrow(/Unable to reach the server/);
+    await expect(request('/tracks')).rejects.toThrow(/Не удалось подключиться к серверу/);
     expect(tokens.access).toBe('valid-access');
     expect(tokens.refresh).toBe('valid-refresh');
   });

@@ -394,7 +394,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           else rolled.delete(key);
           favKeysRef.current = rolled;
           setFavoriteKeys(rolled);
-          setError(err instanceof Error ? err.message : 'Could not update favorite');
+          setError(err instanceof Error ? err.message : 'Не удалось обновить избранное');
         }
       }
     },
@@ -578,7 +578,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPlaying(false);
       setLoadingStream(false);
       if (name === 'NotAllowedError') {
-        setError('Playback was blocked by the browser');
+        setError('Браузер заблокировал автовоспроизведение — нажмите «Воспроизвести»');
       }
       // Non-NotAllowedError play rejections (e.g. unsupported codec) are also surfaced
       // via the audio element 'error' event, which triggers transcode fallback.
@@ -730,7 +730,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (isBusy && busyRetryCountRef.current < 1) {
         busyRetryCountRef.current += 1;
         const waitSec = clamp(probe.retryAfter ?? 3, 0.5, 15);
-        setError('Server is busy transcoding or streaming, retrying…');
+        setError('Сервер занят перекодированием или потоками — повторная попытка…');
         clearBusyTimer();
         busyRetryTimerRef.current = window.setTimeout(() => {
           busyRetryTimerRef.current = undefined;
@@ -750,7 +750,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (seq === loadSeqRef.current) {
               setLoadingStream(false);
               setPlaying(false);
-              setError('Unable to play this track');
+              setError('Не удалось воспроизвести трек');
             }
           });
         }, waitSec * 1000);
@@ -763,7 +763,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLoadingStream(false);
         setPlaying(false);
         stateRef.current.playing = false;
-        setError('Server is busy transcoding or streaming. Please try again shortly.');
+        setError('Сервер занят перекодированием или потоками. Повторите попытку чуть позже.');
         return;
       }
 
@@ -796,7 +796,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setLoadingStream(false);
       setPlaying(false);
       stateRef.current.playing = false;
-      setError('Unable to play this track');
+      setError('Не удалось воспроизвести трек');
     })();
   }, [engine, clearBusyTimer, safePlay]);
   handleStreamErrorRef.current = handleStreamError;
@@ -882,7 +882,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLoadingStream(false);
         stateRef.current.playing = false;
         setPlaying(false);
-        setError(err instanceof Error ? err.message : 'Stream unavailable');
+        setError(err instanceof Error ? err.message : 'Поток недоступен');
       });
 
     return () => {
@@ -1126,7 +1126,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           stateRef.current.playing = stillPlaying;
           setPlaying(stillPlaying);
           if ((err as Error | undefined)?.name === 'NotAllowedError') {
-            setError('Playback was blocked by the browser');
+            setError('Браузер заблокировал автовоспроизведение — нажмите «Воспроизвести»');
           } else {
             handleStreamErrorRef.current();
           }

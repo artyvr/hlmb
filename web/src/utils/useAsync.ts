@@ -17,7 +17,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
         if (active) setData(res);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load');
+        if (active) setError(err instanceof Error ? err.message : 'Не удалось загрузить данные');
       })
       .finally(() => {
         if (active) setLoading(false);

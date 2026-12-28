@@ -41,7 +41,7 @@ void main() {
       expect(c.lockScreenControls, isTrue); // MPRIS wired on session D-Bus
       expect(c.nativeEq, isFalse);
       expect(c.appLevelCrossfade, isFalse);
-      expect(c.backgroundPlaybackLabel, contains('app is open/unfocused'));
+      expect(c.backgroundPlaybackLabel, contains('открыто или свёрнуто'));
     });
 
     test(
