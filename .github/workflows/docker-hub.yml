@@ -38,7 +38,6 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       minor: ${{ steps.meta.outputs.minor }}
-      namespace: ${{ steps.meta.outputs.namespace }}
       push_latest: ${{ steps.meta.outputs.push_latest }}
     steps:
       - name: Checkout
@@ -98,13 +97,15 @@ jobs:
             exit 1
           fi
 
+          # NOTE: do not export DH_NS as a job output — when it comes from secrets.*
+          # GitHub drops job outputs containing secret values ("Skip output ... may
+          # contain secret"). push-images resolves namespace in-job from vars/secrets.
           {
             echo "version=$VERSION"
             echo "minor=$MINOR"
-            echo "namespace=$DH_NS"
             echo "push_latest=$PUSH_LATEST"
           } >> "$GITHUB_OUTPUT"
-          echo "Namespace: ${DH_NS:-<login>} | version: $VERSION | minor: $MINOR | push_latest: $PUSH_LATEST"
+          echo "Docker Hub namespace configured | version: $VERSION | minor: $MINOR | push_latest: $PUSH_LATEST"
 
   verify-source:
     name: Gate — backend race tests, OpenAPI and Compose configs
@@ -206,13 +207,29 @@ jobs:
       - name: Compute component tags and OCI labels
         id: meta
         env:
-          DH_NS: ${{ needs.prepare.outputs.namespace }}
+          DH_NS_VAR: ${{ vars.DOCKERHUB_NAMESPACE }}
+          DH_USER_SECRET: ${{ secrets.DOCKERHUB_USERNAME }}
           VERSION: ${{ needs.prepare.outputs.version }}
           MINOR: ${{ needs.prepare.outputs.minor }}
           PUSH_LATEST: ${{ needs.prepare.outputs.push_latest }}
           COMPONENT: ${{ matrix.component }}
         run: |
           set -euo pipefail
+          if [[ -n "$DH_NS_VAR" ]]; then
+            DH_NS="$DH_NS_VAR"
+          else
+            DH_NS="$DH_USER_SECRET"
+          fi
+          # Docker Hub namespaces are lowercase-only.
+          DH_NS="${DH_NS,,}"
+          if [[ -z "$DH_NS" ]]; then
+            echo "::error::Docker Hub namespace is empty — set DOCKERHUB_USERNAME secret or DOCKERHUB_NAMESPACE variable" >&2
+            exit 1
+          fi
+          if [[ ! "$DH_NS" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+            echo "::error::Invalid Docker Hub namespace format: '$DH_NS'" >&2
+            exit 1
+          fi
           IMG="${DH_NS}/musicbox"
           TAGS="${IMG}:${COMPONENT}-${VERSION}"
           if [[ -n "$MINOR" && "$MINOR" != "$VERSION" ]]; then

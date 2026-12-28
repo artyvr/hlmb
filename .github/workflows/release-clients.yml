@@ -44,7 +44,6 @@ jobs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       create_release: ${{ steps.meta.outputs.create_release }}
       signed_android: ${{ steps.meta.outputs.signed_android }}
-      dockerhub_namespace: ${{ steps.meta.outputs.dockerhub_namespace }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -55,8 +54,6 @@ jobs:
           VERSION_LABEL: ${{ inputs.version_label }}
           INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
           KEYSTORE_SET: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-          DH_NS_VAR: ${{ vars.DOCKERHUB_NAMESPACE }}
-          DH_USER_SECRET: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
           set -euo pipefail
           FILE_VER="$(tr -d '[:space:]' < VERSION)"
@@ -92,18 +89,13 @@ jobs:
             exit 1
           fi
 
-          if [[ -z "$DH_NS_VAR" && -n "$DH_USER_SECRET" ]]; then
-            DH_NS="$DH_USER_SECRET"
-          else
-            DH_NS="$DH_NS_VAR"
-          fi
-
+          # Note: Docker Hub namespace is intentionally NOT exported from job outputs
+          # (GitHub drops job outputs derived from secrets.*). The release job reads it directly.
           {
             echo "version=$VERSION"
             echo "release_tag=$RELEASE_TAG"
             echo "create_release=$DO_CREATE"
             echo "signed_android=$KEYSTORE_SET"
-            echo "dockerhub_namespace=$DH_NS"
           } >> "$GITHUB_OUTPUT"
 
           echo "Version: $VERSION | Release tag: $RELEASE_TAG | Publish release: $DO_CREATE | Android signing configured: $KEYSTORE_SET"
@@ -493,7 +485,7 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          DH_NAMESPACE: ${{ needs.prepare.outputs.dockerhub_namespace }}
+          DH_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}
           SIGNED_ANDROID: ${{ needs.prepare.outputs.signed_android }}
         run: |
           set -euo pipefail
