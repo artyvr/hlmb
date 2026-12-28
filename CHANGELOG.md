@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (CI workflows)
+
+- В `docker-hub.yml` и `release-clients.yml` у шагов расчёта метаданных в job `prepare` отсутствовал `id: meta`, из-за чего все `outputs` джобы `prepare` были пустыми: Docker Hub собирал невалидные теги `/musicbox:backend-` / `/musicbox:web-` (`invalid reference format`), а релизный пайплайн клиентов получал пустую версию и пустой `release_tag`. Добавлен `id: meta`, проверены все ссылки `steps.*.outputs` и `needs.*.outputs` во всех workflow; для Docker Hub добавлена ранняя понятная ошибка при отсутствии обоих значений `DOCKERHUB_NAMESPACE` и `DOCKERHUB_USERNAME` (namespace по-прежнему по умолчанию берётся из секрета `DOCKERHUB_USERNAME`).
+
 ### Changed (Web UI)
 
 - Веб-интерфейс полностью переведён на русский язык: навигация, экраны, вкладки, кнопки, формы, `placeholder`/`title`/`aria-label`, плеер, эквалайзер, тексты песен, админ-панель и сообщения об ошибках API (`localizeApiMessage`). Добавлены русские склонения («1 трек / 2 трека / 5 треков»), даты и числа в формате `ru-RU`, `<html lang="ru">`.

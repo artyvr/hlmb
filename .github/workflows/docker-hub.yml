@@ -45,6 +45,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Compute tag metadata
+        id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
@@ -90,6 +91,11 @@ jobs:
             DH_NS="$DH_USER_SECRET"
           else
             DH_NS="$DH_NS_VAR"
+          fi
+
+          if [[ -z "$DH_NS" ]]; then
+            echo "::error::Docker Hub namespace is empty. Set Actions secret DOCKERHUB_USERNAME (and DOCKERHUB_TOKEN) or variable DOCKERHUB_NAMESPACE."
+            exit 1
           fi
 
           {
