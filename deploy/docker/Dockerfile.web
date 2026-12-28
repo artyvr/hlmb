@@ -2,7 +2,9 @@
 
 # Build the SPA inside Docker so a clean server needs ONLY Docker + Compose
 # (no host Node, npm, or prebuilt web/dist required).
-FROM node:22-alpine AS build
+# SPA output (HTML/JS/CSS) is platform-independent: build natively on BUILDPLATFORM
+# instead of running npm/esbuild/Vite under QEMU arm64 emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /src
 
 COPY web/package.json web/package-lock.json ./
