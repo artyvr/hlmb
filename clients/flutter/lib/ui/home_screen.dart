@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/i18n.dart';
 import '../state/providers.dart';
 import 'widgets.dart';
 
@@ -22,48 +23,51 @@ class HomeScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Text(
-                'Welcome back, ${ref.watch(authProvider).user?.label ?? 'listener'}',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+              'С возвращением, ${ref.watch(authProvider).user?.label ?? 'слушатель'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
           ),
           if (library.error != null)
             ErrorBanner(library.error!, onRetry: () => library.refresh()),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Row(
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: recent.isEmpty
-                        ? null
-                        : () => library.playTrackList(recent, 0),
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Play recent'),
-                  ),
+                FilledButton.icon(
+                  onPressed: recent.isEmpty
+                      ? null
+                      : () => library.playTrackList(recent, 0),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: const Text('Включить все'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: shuffled.isEmpty
-                        ? null
-                        : () => library.playShuffled(shuffled),
-                    icon: const Icon(Icons.shuffle),
-                    label: const Text('Shuffle all'),
-                  ),
+                OutlinedButton.icon(
+                  onPressed: shuffled.isEmpty
+                      ? null
+                      : () => library.playShuffled(shuffled),
+                  icon: const Icon(Icons.shuffle_rounded, size: 20),
+                  label: const Text('Перемешать'),
                 ),
               ],
             ),
           ),
-          const SectionHeader('Recently added'),
+          const SectionHeader('Недавно добавленные'),
           if (library.loading && recent.isEmpty)
             const Padding(
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()))
           else if (recent.isEmpty)
-            const EmptyState(
-                'No tracks yet. Configure a library root and run a scan in the web admin panel.')
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: EmptyState(
+                  'Треков пока нет. Попросите администратора добавить папку с музыкой и запустить сканирование.'),
+            )
           else
             ...recent.asMap().entries.map((entry) {
               final track = entry.value;
@@ -72,61 +76,75 @@ class HomeScreen extends ConsumerWidget {
                 onPlay: () => library.playTrackList(recent, entry.key),
                 onFavorite: () => library.toggleFavorite('track', track.id),
                 isFavorite: library.favoriteTracks.contains(track.id),
-                onAddToPlaylist: () => _addToPlaylist(context, ref, track),
+                onAddToPlaylist: () =>
+                    showAddToPlaylistDialog(context, track: track),
                 isCurrent: player.current?.id == track.id,
                 isPlaying: player.playing,
               );
             }),
-          const SectionHeader('Browse albums'),
-          SizedBox(
-            height: 170,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: library.albums.take(20).length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final album = library.albums[i];
-                return SizedBox(
-                  width: 128,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => Navigator.of(context)
-                        .pushNamed('/album', arguments: album),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CoverArt(
-                            coverPath: album.coverPath, size: 120, radius: 12),
-                        const SizedBox(height: 6),
-                        Text(album.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: scheme.onSurface,
-                                fontWeight: FontWeight.w600)),
-                        Text(album.albumArtist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                TextStyle(fontSize: 12, color: scheme.outline)),
-                      ],
+          if (library.albums.isNotEmpty) ...[
+            const SectionHeader('Альбомы'),
+            SizedBox(
+              height: 182,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: library.albums.take(20).length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final album = library.albums[i];
+                  return SizedBox(
+                    width: 128,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(context)
+                          .pushNamed('/album', arguments: album),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CoverArt(
+                                coverPath: album.coverPath,
+                                size: 112,
+                                radius: 12),
+                            const SizedBox(height: 6),
+                            Text(album.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontWeight: FontWeight.w600)),
+                            Text(album.albumArtist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 12, color: scheme.outline)),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-          const SectionHeader('Top artists'),
+          ],
+          const SectionHeader('Популярные исполнители'),
           if (library.artists.isEmpty)
-            const EmptyState('No artists indexed yet.',
-                icon: Icons.person_outline)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: EmptyState('Исполнители пока не проиндексированы.',
+                  icon: Icons.person_outline_rounded),
+            )
           else
             ...library.artists.take(10).map((artist) => ListTile(
-                  leading: CoverArt(coverPath: artist.coverPath, size: 44),
-                  title: Text(artist.name),
+                  leading: CoverArt(coverPath: artist.coverPath, size: 44, radius: 22),
+                  title: Text(artist.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
-                      '${artist.albumCount} albums · ${artist.trackCount} tracks'),
+                      '${albumsCount(artist.albumCount)} · ${tracksCount(artist.trackCount)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                   onTap: () => Navigator.of(context)
                       .pushNamed('/artist', arguments: artist),
                 )),
@@ -134,41 +152,5 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-}
-
-Future<void> _addToPlaylist(
-    BuildContext context, WidgetRef ref, dynamic track) async {
-  final library = ref.read(libraryProvider);
-  if (library.playlists.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('Create a playlist first in the Playlists tab')),
-    );
-    return;
-  }
-  final playlist = await showDialog<dynamic>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      title: const Text('Add to playlist'),
-      children: [
-        ...library.playlists.map((p) => SimpleDialogOption(
-              onPressed: () => Navigator.of(ctx).pop(p),
-              child: Text(p.name),
-            )),
-      ],
-    ),
-  );
-  if (playlist == null || !context.mounted) return;
-  try {
-    await ref.read(apiProvider).addPlaylistTrack(playlist.id, track.id);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Added to ${playlist.name}')));
-    }
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
   }
 }

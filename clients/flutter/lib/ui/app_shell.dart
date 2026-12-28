@@ -8,6 +8,7 @@ import 'player_bar.dart';
 import 'playlists_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'widgets.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -22,9 +23,6 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
-    // Sole owner of initial library load + live WS connection while signed in.
-    // `connectWs()` is idempotent and handshake-gated, so even rebuilds or
-    // overlapping calls never create duplicate sockets.
     Future.microtask(() {
       final library = ref.read(libraryProvider);
       library.refresh().catchError((_) {});
@@ -45,21 +43,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     final destinations = const [
       NavigationDestination(
           icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: 'Home'),
-      NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+          selectedIcon: Icon(Icons.home_rounded),
+          label: 'Главная'),
+      NavigationDestination(
+          icon: Icon(Icons.search_rounded),
+          selectedIcon: Icon(Icons.search_rounded),
+          label: 'Поиск'),
       NavigationDestination(
           icon: Icon(Icons.library_music_outlined),
-          selectedIcon: Icon(Icons.library_music),
-          label: 'Library'),
+          selectedIcon: Icon(Icons.library_music_rounded),
+          label: 'Медиатека'),
       NavigationDestination(
           icon: Icon(Icons.queue_music_outlined),
-          selectedIcon: Icon(Icons.queue_music),
-          label: 'Playlists'),
+          selectedIcon: Icon(Icons.queue_music_rounded),
+          label: 'Плейлисты'),
       NavigationDestination(
           icon: Icon(Icons.settings_outlined),
-          selectedIcon: Icon(Icons.settings),
-          label: 'Settings'),
+          selectedIcon: Icon(Icons.settings_rounded),
+          label: 'Настройки'),
     ];
 
     return LayoutBuilder(builder: (context, constraints) {
@@ -79,33 +80,33 @@ class _AppShellState extends ConsumerState<AppShell> {
                 selectedIndex: _index,
                 onDestinationSelected: (i) => setState(() => _index = i),
                 labelType: NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Icon(Icons.library_music,
-                      color: Theme.of(context).colorScheme.primary, size: 30),
+                leading: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: MusicBoxLogo(size: 38),
                 ),
                 destinations: const [
                   NavigationRailDestination(
                       icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home),
-                      label: Text('Home')),
+                      selectedIcon: Icon(Icons.home_rounded),
+                      label: Text('Главная')),
                   NavigationRailDestination(
-                      icon: Icon(Icons.search), label: Text('Search')),
+                      icon: Icon(Icons.search_rounded),
+                      label: Text('Поиск')),
                   NavigationRailDestination(
                       icon: Icon(Icons.library_music_outlined),
-                      selectedIcon: Icon(Icons.library_music),
-                      label: Text('Library')),
+                      selectedIcon: Icon(Icons.library_music_rounded),
+                      label: Text('Медиатека')),
                   NavigationRailDestination(
                       icon: Icon(Icons.queue_music_outlined),
-                      selectedIcon: Icon(Icons.queue_music),
-                      label: Text('Playlists')),
+                      selectedIcon: Icon(Icons.queue_music_rounded),
+                      label: Text('Плейлисты')),
                   NavigationRailDestination(
                       icon: Icon(Icons.settings_outlined),
-                      selectedIcon: Icon(Icons.settings),
-                      label: Text('Settings')),
+                      selectedIcon: Icon(Icons.settings_rounded),
+                      label: Text('Настройки')),
                 ],
               ),
-              const VerticalDivider(width: 1),
+              VerticalDivider(width: 1, color: Theme.of(context).dividerColor),
               Expanded(child: content),
             ],
           ),
@@ -116,6 +117,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: destinations,
         ),
       );

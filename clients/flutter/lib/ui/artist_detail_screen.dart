@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_client.dart';
+import '../core/i18n.dart';
 import '../core/models.dart';
 import '../state/providers.dart';
 import 'widgets.dart';
@@ -44,7 +46,8 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '$e');
+      setState(
+          () => _error = userErrorText(e, 'Не удалось загрузить исполнителя'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -54,8 +57,11 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   Widget build(BuildContext context) {
     final player = ref.watch(playerProvider);
     final library = ref.watch(libraryProvider);
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(_artist?.name ?? 'Artist')),
+      appBar: AppBar(
+          title: Text(_artist?.name ?? 'Исполнитель',
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -65,6 +71,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           CoverArt(
                               coverPath: _artist?.coverPath,
@@ -76,29 +83,51 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                 Text(_artist?.name ?? '',
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineSmall
                                         ?.copyWith(
                                             fontWeight: FontWeight.w700)),
                                 Text(
-                                    '${_albums.length} albums · ${_tracks.length} tracks'),
+                                    '${albumsCount(_albums.length)} · ${tracksCount(_tracks.length)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: scheme.outline)),
                                 const SizedBox(height: 10),
-                                FilledButton.icon(
-                                    onPressed: _tracks.isEmpty
-                                        ? null
-                                        : () =>
-                                            library.playTrackList(_tracks, 0),
-                                    icon: const Icon(Icons.play_arrow),
-                                    label: const Text('Play all')),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    FilledButton.icon(
+                                        onPressed: _tracks.isEmpty
+                                            ? null
+                                            : () => library.playTrackList(
+                                                _tracks, 0),
+                                        icon: const Icon(
+                                            Icons.play_arrow_rounded,
+                                            size: 20),
+                                        label: const Text('Слушать')),
+                                    OutlinedButton.icon(
+                                        onPressed: _tracks.isEmpty
+                                            ? null
+                                            : () => library
+                                                .playShuffled(_tracks),
+                                        icon: const Icon(
+                                            Icons.shuffle_rounded,
+                                            size: 20),
+                                        label: const Text('Перемешать')),
+                                  ],
+                                ),
                               ])),
                         ],
                       ),
                     ),
                     if (_albums.isNotEmpty) ...[
-                      const SectionHeader('Albums'),
+                      const SectionHeader('Альбомы'),
                       SizedBox(
-                        height: 170,
+                        height: 174,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -111,24 +140,30 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                 borderRadius: BorderRadius.circular(12),
                                 onTap: () => Navigator.of(context)
                                     .pushNamed('/album', arguments: _albums[i]),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      CoverArt(
-                                          coverPath: _albums[i].coverPath,
-                                          size: 120,
-                                          radius: 12),
-                                      const SizedBox(height: 6),
-                                      Text(_albums[i].title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis),
-                                    ]),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        CoverArt(
+                                            coverPath: _albums[i].coverPath,
+                                            size: 108,
+                                            radius: 12),
+                                        const SizedBox(height: 6),
+                                        Expanded(
+                                          child: Text(_albums[i].title,
+                                              maxLines: 2,
+                                              overflow:
+                                                  TextOverflow.ellipsis),
+                                        ),
+                                      ]),
+                                ),
                               )),
                         ),
                       ),
                     ],
-                    const SectionHeader('Tracks'),
+                    const SectionHeader('Все треки'),
                     ..._tracks.asMap().entries.map((entry) => TrackTile(
                           track: entry.value,
                           onPlay: () =>

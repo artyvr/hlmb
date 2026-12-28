@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'token_storage.dart';
 
@@ -17,7 +18,7 @@ class ApiError implements Exception {
   bool get isTransient => status == 0 || status == 429 || status >= 500;
 
   @override
-  String toString() => 'ApiError($status, $code): $message';
+  String toString() => message;
 }
 
 class _CachedStreamToken {
@@ -126,10 +127,9 @@ class ApiClient {
       return await http.Response.fromStream(streamed).timeout(timeout);
     } on TimeoutException {
       throw const ApiError(0, 'timeout',
-          'Request timed out. Check server address and network connection.');
-    } on http.ClientException catch (e) {
-      throw ApiError(
-          0, 'network_error', 'Cannot reach MusicBox server: ${e.message}');
+          'Превышено время ожидания ответа. Проверьте адрес сервера и сетевое соединение.');
+    } on http.ClientException {
+      throw ApiError(0, 'network_error', localizeApiMessage('network_error', 0));
     }
   }
 
@@ -211,10 +211,10 @@ class ApiClient {
       auth: auth,
     );
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      if (res.statusCode == 204 || res.body.isEmpty || decode == null) {
+      if (res.statusCode == 204 || res.bodyBytes.isEmpty || decode == null) {
         return null as T;
       }
-      final data = jsonDecode(res.body);
+      final data = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       return decode(data);
     }
     final error = _parseError(res);
@@ -223,18 +223,21 @@ class ApiClient {
 
   (String, String) _parseError(http.Response res) {
     var code = 'request_failed';
-    var message = 'Request failed (${res.statusCode})';
+    var rawMessage = '';
     try {
-      final decoded = jsonDecode(res.body);
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       if (decoded is Map && decoded['error'] is Map) {
         final error = Map<String, dynamic>.from(decoded['error'] as Map);
         code = Json.str(error, 'code', code);
-        message = Json.str(error, 'message', message);
+        rawMessage = Json.str(error, 'message', '');
+      } else if (decoded is Map && decoded['message'] is String) {
+        rawMessage = decoded['message'] as String;
       }
     } catch (_) {
-      // non-JSON error body
+      // non-JSON error body (e.g. Nginx HTML 413/502 page)
     }
-    return (code, message);
+    final retryAfter = double.tryParse(res.headers['retry-after'] ?? '');
+    return (code, localizeApiMessage(code, res.statusCode, rawMessage, retryAfter));
   }
 
   Future<void> _invalidateSession() async {
@@ -286,10 +289,9 @@ class ApiClient {
           )
           .timeout(timeout);
     } on TimeoutException {
-      throw const ApiError(503, 'refresh_timeout', 'Session refresh timed out');
-    } on http.ClientException catch (e) {
-      throw ApiError(503, 'network_error',
-          'Cannot reach server to refresh session: ${e.message}');
+      throw const ApiError(503, 'refresh_timeout', 'Время ожидания обновления сессии истекло. Повторите попытку');
+    } on http.ClientException {
+      throw ApiError(503, 'network_error', localizeApiMessage('network_error', 503));
     }
 
     if (res.statusCode == 200) {
@@ -707,4 +709,14 @@ class ApiClient {
     }
     _client.close();
   }
+}
+
+/// Clean user-facing error text for any caught exception (no `ApiError(...)` prefix).
+String userErrorText(Object? error,
+    [String fallback = 'Не удалось выполнить запрос']) {
+  if (error is ApiError) return error.message;
+  if (error == null) return fallback;
+  final s = error.toString();
+  if (s.isEmpty || s.contains('Exception')) return fallback;
+  return s;
 }

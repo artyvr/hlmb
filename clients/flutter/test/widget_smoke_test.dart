@@ -19,6 +19,7 @@ import 'package:musicbox/state/player_controller.dart';
 import 'package:musicbox/state/providers.dart';
 import 'package:musicbox/ui/player_bar.dart';
 import 'package:musicbox/ui/now_playing_screen.dart';
+import 'package:musicbox/ui/theme.dart';
 
 import 'support/fake_audio_backend.dart';
 import 'support/test_harness.dart';
@@ -483,7 +484,7 @@ Future<void> _pumpUntil(
 Finder _labelField(String label) => find.widgetWithText(TextField, label);
 
 Future<void> _tapNav(WidgetTester tester, String label) async {
-  const order = ['Home', 'Search', 'Library', 'Playlists', 'Settings'];
+  const order = ['Главная', 'Поиск', 'Медиатека', 'Плейлисты', 'Настройки'];
   final idx = order.indexOf(label);
   final rail = find.byType(NavigationRail, skipOffstage: true);
   final bar = find.byType(NavigationBar, skipOffstage: true);
@@ -498,18 +499,11 @@ Future<void> _tapNav(WidgetTester tester, String label) async {
 }
 
 Future<void> _scrollToVisible(WidgetTester tester, Finder target) async {
-  // Anchor to the exact Settings ListView containing the Current password field
-  // and read a FRESH ScrollPosition on every step (rebuilds may replace position).
-  await _pumpUntil(
-      tester, () => _labelField('Current password').evaluate().isNotEmpty);
+  // Scroll the Settings vertical ListView from the top until target is built.
+  final listFinder = find.byType(ListView, skipOffstage: true).first;
+  await _pumpUntil(tester, () => listFinder.evaluate().isNotEmpty);
   final sv = find
-      .descendant(
-          of: find
-              .ancestor(
-                  of: _labelField('Current password'),
-                  matching: find.byType(ListView, skipOffstage: true))
-              .first,
-          matching: find.byType(Scrollable))
+      .descendant(of: listFinder, matching: find.byType(Scrollable))
       .first;
   final scrollState = tester.state<ScrollableState>(sv);
 
@@ -544,6 +538,7 @@ Future<void> _scrollToVisible(WidgetTester tester, Finder target) async {
 void main() {
   setUpAll(() async {
     await installPlatformMocks();
+    await saveThemeFlavor(CatppuccinFlavor.mocha);
   });
 
   setUp(() async {
@@ -573,19 +568,19 @@ void main() {
 
     await tester.pumpWidget(
         ProviderScope(overrides: h.overrides(), child: const MusicBoxApp()));
-    await _pumpUntil(tester, () => find.text('Sign in').evaluate().isNotEmpty);
+    await _pumpUntil(tester, () => find.text('Войти').evaluate().isNotEmpty);
     expect(find.text('MusicBox'), findsWidgets);
 
     // Toggle server URL field and test URL validation.
-    await tester.tap(find.textContaining('Server: '));
+    await tester.tap(find.textContaining('Сервер: '));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(EditableText), findsNWidgets(3));
 
     await tester.enterText(find.byType(EditableText).at(2), 'ftp://bad-url');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Войти'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Enter http://host:port'), findsOneWidget);
-    expect(find.text('Enter your username'), findsOneWidget);
+    expect(find.text('Введите адрес вида http://хост:порт'), findsOneWidget);
+    expect(find.text('Введите имя пользователя'), findsOneWidget);
     expect(h.loginAttempts, 0);
 
     // Enter credentials with wrong password.
@@ -593,11 +588,11 @@ void main() {
         find.byType(EditableText).at(2), 'http://widget.test');
     await tester.enterText(find.byType(EditableText).at(0), 'admin');
     await tester.enterText(find.byType(EditableText).at(1), 'wrongpass');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Войти'));
     await _pumpUntil(tester, () => h.auth.error != null);
 
-    expect(find.text('Invalid username or password'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget,
+    expect(find.text('Неверное имя пользователя или пароль'), findsOneWidget);
+    expect(find.text('Войти'), findsOneWidget,
         reason: 'Remains on LoginScreen after failed login');
     expect(await h.api.tokens.readAccess(), 'existing-access-token',
         reason: 'Failed login must NOT wipe stored tokens');
@@ -618,21 +613,21 @@ void main() {
 
     await tester.pumpWidget(
         ProviderScope(overrides: h.overrides(), child: const MusicBoxApp()));
-    await _pumpUntil(tester, () => find.text('Sign in').evaluate().isNotEmpty);
+    await _pumpUntil(tester, () => find.text('Войти').evaluate().isNotEmpty);
 
-    await tester.enterText(_labelField('Username'), 'admin');
-    await tester.enterText(_labelField('Password'), 'CorrectPassword1!');
-    await tester.tap(find.text('Sign in'));
+    await tester.enterText(_labelField('Имя пользователя'), 'admin');
+    await tester.enterText(_labelField('Пароль'), 'CorrectPassword1!');
+    await tester.tap(find.text('Войти'));
     await _pumpUntil(
         tester,
         () =>
-            find.text('Play recent').evaluate().isNotEmpty &&
+            find.text('Включить все').evaluate().isNotEmpty &&
             find.text('First Song').evaluate().isNotEmpty);
 
-    expect(find.textContaining('Welcome back,'), findsOneWidget);
+    expect(find.textContaining('С возвращением'), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('Недавно добавленные'), findsOneWidget);
     expect(find.text('First Song'), findsWidgets);
     expect(tester.takeException(), isNull);
 
@@ -651,9 +646,9 @@ void main() {
     // Open Now Playing via PlayerBar.
     await tester.tap(find.byType(PlayerBar));
     await _pumpUntil(
-        tester, () => find.text('Now playing').evaluate().isNotEmpty);
+        tester, () => find.text('Сейчас играет').evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('Queue ('), findsOneWidget);
+    expect(find.textContaining('Очередь'), findsOneWidget);
 
     // Tap queue item at index 2 -> playAt keeps queue intact.
     final thirdInQueue = find.text('Third Song', skipOffstage: false).last;
@@ -666,14 +661,14 @@ void main() {
 
     // Shuffle toggle in Now Playing changes real app-level shuffle state.
     expect(h.player.shuffleEnabled, isFalse);
-    await tester.tap(find.byIcon(Icons.shuffle).first);
+    await tester.tap(find.byIcon(Icons.shuffle_rounded).first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(h.player.shuffleEnabled, isTrue);
-    await tester.tap(find.byIcon(Icons.shuffle).first); // restore off
+    await tester.tap(find.byIcon(Icons.shuffle_rounded).first); // restore off
     await tester.pump(const Duration(milliseconds: 200));
 
     // Lyrics tab.
-    await tester.tap(find.text('Lyrics'));
+    await tester.tap(find.text('Текст'));
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(
         tester, () => find.text('First line').evaluate().isNotEmpty);
@@ -681,10 +676,10 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // EQ tab on Linux -> native DSP honestly disabled.
-    await tester.tap(find.text('EQ'));
+    await tester.tap(find.text('Эквалайзер'));
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(
-        tester, () => find.text('Enable equalizer').evaluate().isNotEmpty);
+        tester, () => find.text('Включить эквалайзер').evaluate().isNotEmpty);
     expect(tester.takeException(), isNull);
     final switchWidget =
         tester.widget<SwitchListTile>(find.byType(SwitchListTile).first);
@@ -692,67 +687,67 @@ void main() {
         reason: 'Native EQ toggle disabled when nativeEq unsupported');
 
     // Back to AppShell.
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Назад').first);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('Недавно добавленные'), findsOneWidget);
 
     // Search section.
-    await _tapNav(tester, 'Search');
+    await _tapNav(tester, 'Поиск');
     final searchField = find.byType(EditableText).first;
     await tester.enterText(searchField, 'Second');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await _pumpUntil(
         tester, () => find.text('Second Song').evaluate().isNotEmpty);
-    expect(find.textContaining('Tracks ('), findsOneWidget);
+    expect(find.textContaining('Треки ('), findsOneWidget);
 
     // Library section + tabs.
-    await _tapNav(tester, 'Library');
+    await _tapNav(tester, 'Медиатека');
     await _pumpUntil(
         tester, () => find.text('First Song').evaluate().isNotEmpty);
-    await tester.tap(find.text('Albums').first);
+    await tester.tap(find.text('Альбомы').first);
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(tester, () => find.text('AlbumA').evaluate().isNotEmpty);
-    await tester.tap(find.text('Artists').first);
+    await tester.tap(find.text('Исполнители').first);
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(tester, () => find.text('ArtistA').evaluate().isNotEmpty);
-    await tester.tap(find.text('History').first);
+    await tester.tap(find.text('История').first);
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(
         tester, () => find.text('First Song').evaluate().isNotEmpty);
     expect(tester.takeException(), isNull);
 
     // Playlists + detail.
-    await _tapNav(tester, 'Playlists');
+    await _tapNav(tester, 'Плейлисты');
     await _pumpUntil(
         tester, () => find.text('Road Trip').evaluate().isNotEmpty);
     await tester.tap(find.text('Road Trip'));
     await _pumpUntil(
         tester, () => find.text('Long drives').evaluate().isNotEmpty);
     expect(find.text('First Song'), findsWidgets);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Назад').first);
     await tester.pump(const Duration(milliseconds: 350));
 
     // Settings screen: truthful capability matrix, update profile, sign out stops playback.
-    await _tapNav(tester, 'Settings');
-    await _scrollToVisible(tester, find.text('Crossfade'));
+    await _tapNav(tester, 'Настройки');
+    await _scrollToVisible(tester, find.text('Кроссфейд'));
     await _pumpUntil(
-        tester, () => find.text('Not available').evaluate().isNotEmpty);
-    expect(find.text('Not available'), findsWidgets);
+        tester, () => find.text('Недоступно').evaluate().isNotEmpty);
+    expect(find.text('Недоступно'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     // Update profile display name.
-    final displayField = _labelField('Display name');
+    final displayField = _labelField('Отображаемое имя');
     await _scrollToVisible(tester, displayField);
     await tester.enterText(displayField, 'Renamed Admin');
-    await _scrollToVisible(tester, find.text('Save profile'));
-    await tester.tap(find.text('Save profile').last);
+    await _scrollToVisible(tester, find.text('Сохранить профиль'));
+    await tester.tap(find.text('Сохранить профиль').last);
     await _pumpUntil(tester, () => h.displayName == 'Renamed Admin');
     expect(h.mePatchCount, greaterThanOrEqualTo(1));
 
     // Sign out -> stops playback, clears queue, disconnects and returns to LoginScreen.
-    await _scrollToVisible(tester, find.text('Sign out'));
-    await tester.tap(find.text('Sign out').last);
-    await _pumpUntil(tester, () => find.text('Sign in').evaluate().isNotEmpty);
+    await _scrollToVisible(tester, find.text('Выйти из аккаунта'));
+    await tester.tap(find.text('Выйти из аккаунта').last);
+    await _pumpUntil(tester, () => find.text('Войти').evaluate().isNotEmpty);
     expect(h.player.playing, isFalse);
     expect(h.player.queue, isEmpty);
     expect(h.player.current, isNull);
@@ -790,18 +785,18 @@ void main() {
     await tester.pumpWidget(
         ProviderScope(overrides: h.overrides(), child: const MusicBoxApp()));
     await _pumpUntil(
-        tester, () => find.text('Play recent').evaluate().isNotEmpty);
+        tester, () => find.text('Включить все').evaluate().isNotEmpty);
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
     expect(tester.takeException(), isNull);
 
     for (final label in [
-      'Search',
-      'Library',
-      'Playlists',
-      'Settings',
-      'Home'
+      'Поиск',
+      'Медиатека',
+      'Плейлисты',
+      'Настройки',
+      'Главная'
     ]) {
       await _tapNav(tester, label);
       await tester.pump(const Duration(milliseconds: 200));
@@ -815,15 +810,15 @@ void main() {
         () => h.player.playing && find.byType(PlayerBar).evaluate().isNotEmpty);
     await tester.tap(find.byType(PlayerBar));
     await _pumpUntil(
-        tester, () => find.text('Now playing').evaluate().isNotEmpty);
+        tester, () => find.text('Сейчас играет').evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull,
         reason: 'Now Playing player tab fits phone width');
 
-    await tester.tap(find.text('EQ'));
+    await tester.tap(find.text('Эквалайзер'));
     await tester.pump(const Duration(milliseconds: 500));
     await _pumpUntil(
-        tester, () => find.text('Enable equalizer').evaluate().isNotEmpty);
+        tester, () => find.text('Включить эквалайзер').evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull,
         reason: 'EQ tab sliders fit 360px phone width');
@@ -870,19 +865,19 @@ void main() {
 
     await tester.pumpWidget(ProviderScope(
       overrides: h.overrides(),
-      child: const MaterialApp(home: NowPlayingScreen()),
+      child: buildLocalizedMaterialApp(home: const NowPlayingScreen()),
     ));
-    await _pumpUntil(tester, () => find.text('EQ').evaluate().isNotEmpty);
-    await tester.tap(find.text('EQ').first);
+    await _pumpUntil(tester, () => find.text('Эквалайзер').evaluate().isNotEmpty);
+    await tester.tap(find.text('Эквалайзер').first);
     await tester.pump(const Duration(milliseconds: 600));
     await _pumpUntil(
-        tester, () => find.text('Enable equalizer').evaluate().isNotEmpty);
+        tester, () => find.text('Включить эквалайзер').evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
 
     final sw = find.byType(SwitchListTile).first;
     expect(tester.widget<SwitchListTile>(sw).onChanged, isNotNull);
-    await tester.tap(find.text('Enable equalizer'));
+    await tester.tap(find.text('Включить эквалайзер'));
     await _pumpUntil(tester, () => h.eq.enabled);
     expect(h.eq.enabled, isTrue,
         reason: 'Switch toggles real DSP enabled state when nativeActive');
@@ -908,27 +903,25 @@ void main() {
     await tester.tap(find.text('First Song').first);
     await _pumpUntil(tester, () => h.player.playing);
 
-    await _tapNav(tester, 'Settings');
-    await _pumpUntil(
-        tester, () => _labelField('Current password').evaluate().isNotEmpty);
-    await _scrollToVisible(tester, _labelField('Current password'));
+    await _tapNav(tester, 'Настройки');
+    await _scrollToVisible(tester, _labelField('Текущий пароль'));
     await tester.enterText(
-        _labelField('Current password'), 'CorrectPassword1!');
-    await _scrollToVisible(tester, _labelField('New password'));
-    await tester.enterText(_labelField('New password'), 'NewPassword123!');
+        _labelField('Текущий пароль'), 'CorrectPassword1!');
+    await _scrollToVisible(tester, _labelField('Новый пароль'));
+    await tester.enterText(_labelField('Новый пароль'), 'NewPassword123!');
 
-    await _scrollToVisible(tester, find.text('Change password'));
-    await tester.tap(find.text('Change password').last);
+    await _scrollToVisible(tester, find.text('Сменить пароль'));
+    await tester.tap(find.text('Сменить пароль').last);
 
     await _pumpUntil(
         tester,
         () =>
             h.auth.status == AuthStatus.unauthenticated &&
-            find.text('Sign in').evaluate().isNotEmpty);
+            find.text('Войти').evaluate().isNotEmpty);
     expect(h.player.playing, isFalse);
     expect(h.player.queue, isEmpty);
     expect(await h.api.tokens.readAccess(), isNull);
-    expect(find.textContaining('Password changed.'), findsWidgets);
+    expect(find.textContaining('Пароль изменён'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -947,7 +940,7 @@ void main() {
     await tester.pumpWidget(
         ProviderScope(overrides: h.overrides(), child: const MusicBoxApp()));
     await _pumpUntil(
-        tester, () => find.text('Play recent').evaluate().isNotEmpty);
+        tester, () => find.text('Включить все').evaluate().isNotEmpty);
     expect(h.auth.isAuthenticated, isTrue);
 
     await h.api.clearSession();
@@ -955,7 +948,7 @@ void main() {
         tester,
         () =>
             h.auth.status == AuthStatus.unauthenticated &&
-            find.text('Sign in').evaluate().isNotEmpty);
+            find.text('Войти').evaluate().isNotEmpty);
     expect(h.auth.user, isNull);
     expect(tester.takeException(), isNull);
   });

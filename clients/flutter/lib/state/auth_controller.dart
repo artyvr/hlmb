@@ -16,6 +16,7 @@ class AuthController extends ChangeNotifier {
       _user = null;
       _status = AuthStatus.unauthenticated;
       _error = null;
+      _notice = null;
       _notify();
     });
   }
@@ -25,6 +26,7 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.initializing;
   User? _user;
   String? _error;
+  String? _notice;
   bool _disposed = false;
   Future<void>? _restoreInFlight;
 
@@ -35,6 +37,7 @@ class AuthController extends ChangeNotifier {
   AuthStatus get status => _status;
   User? get user => _user;
   String? get error => _error;
+  String? get notice => _notice;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
 
   void _notify() {
@@ -88,13 +91,14 @@ class AuthController extends ChangeNotifier {
     } catch (_) {
       if (_disposed) return;
       _status = AuthStatus.unauthenticated;
-      _error = 'Cannot reach MusicBox server';
+      _error = 'Не удалось подключиться к серверу MusicBox';
     }
     _notify();
   }
 
   Future<bool> login(String username, String password) async {
     _error = null;
+    _notice = null;
     try {
       final result = await _api.login(username, password);
       if (_disposed) return false;
@@ -108,7 +112,7 @@ class AuthController extends ChangeNotifier {
       _error = e.status == 0 ? e.message : e.message;
     } catch (_) {
       if (_disposed) return false;
-      _error = 'Cannot reach server';
+      _error = 'Не удалось подключиться к серверу';
     }
     _notify();
     return false;
@@ -117,6 +121,7 @@ class AuthController extends ChangeNotifier {
   Future<bool> register(
       String username, String password, String displayName) async {
     _error = null;
+    _notice = null;
     try {
       final result = await _api.register(username, password, displayName);
       if (_disposed) return false;
@@ -130,7 +135,7 @@ class AuthController extends ChangeNotifier {
       _error = e.message;
     } catch (_) {
       if (_disposed) return false;
-      _error = 'Cannot reach server';
+      _error = 'Не удалось подключиться к серверу';
     }
     _notify();
     return false;
@@ -154,7 +159,8 @@ class AuthController extends ChangeNotifier {
     if (_disposed) return;
     _user = null;
     _status = AuthStatus.unauthenticated;
-    _error = 'Password changed. Sign in with your new password.';
+    _error = null;
+    _notice = 'Пароль изменён. Войдите с новым паролем.';
     _notify();
   }
 

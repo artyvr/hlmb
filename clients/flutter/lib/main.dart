@@ -12,9 +12,30 @@ import 'ui/now_playing_screen.dart';
 import 'ui/playlist_detail_screen.dart';
 import 'ui/theme.dart';
 
+const Locale kRussianLocale = Locale('ru', 'RU');
+
+/// Wraps a screen with the same Russian Material localizations and Catppuccin
+/// theme used by the root app (handy for embedding/tests).
+Widget buildLocalizedMaterialApp({
+  required Widget home,
+  CatppuccinFlavor flavor = CatppuccinFlavor.mocha,
+}) {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    locale: kRussianLocale,
+    supportedLocales: const [kRussianLocale],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    localeResolutionCallback: (_, __) => kRussianLocale,
+    theme: buildCatppuccinTheme(flavor),
+    themeMode: flavor.isDark ? ThemeMode.dark : ThemeMode.light,
+    darkTheme: buildCatppuccinTheme(flavor),
+    home: home,
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await loadThemeMode();
+  await loadThemeFlavor();
   final savedUrl = await loadSavedServerUrl();
 
   runApp(ProviderScope(
@@ -36,15 +57,20 @@ class _MusicBoxAppState extends ConsumerState<MusicBoxApp> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: themeModeNotifier,
-      builder: (context, mode, _) {
+    return ValueListenableBuilder<CatppuccinFlavor>(
+      valueListenable: catppuccinFlavorNotifier,
+      builder: (context, flavor, _) {
+        final theme = buildCatppuccinTheme(flavor);
         return MaterialApp(
           title: 'MusicBox',
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          darkTheme: buildTheme(Brightness.dark),
-          themeMode: mode,
+          locale: kRussianLocale,
+          supportedLocales: const [kRussianLocale],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localeResolutionCallback: (_, __) => kRussianLocale,
+          theme: theme,
+          themeMode: flavor.isDark ? ThemeMode.dark : ThemeMode.light,
+          darkTheme: theme,
           onGenerateRoute: (settings) {
             switch (settings.name) {
               case '/now-playing':
@@ -77,8 +103,18 @@ class _MusicBoxAppState extends ConsumerState<MusicBoxApp> {
             }
           },
           home: switch (auth.status) {
-            AuthStatus.initializing => const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
+            AuthStatus.initializing => Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 16),
+                      Text('Загрузка…',
+                          style: TextStyle(color: theme.colorScheme.outline)),
+                    ],
+                  ),
+                ),
               ),
             AuthStatus.authenticated => const AppShell(),
             AuthStatus.unauthenticated => const LoginScreen(),
