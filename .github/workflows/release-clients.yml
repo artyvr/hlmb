@@ -156,9 +156,9 @@ jobs:
           cache: true
 
       - name: Install ffmpeg, clang/ninja/GTK/libmpv test deps and PyYAML
+        timeout-minutes: 25
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          "${{ github.workspace }}/scripts/apt-ci.sh" \
             ffmpeg python3-yaml \
             clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libblkid-dev libmpv-dev libegl1-mesa-dev
 
@@ -387,9 +387,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install Linux desktop toolchain and audio plugin deps
+        timeout-minutes: 25
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          "${{ github.workspace }}/scripts/apt-ci.sh" \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev libsecret-1-dev libblkid-dev libmpv-dev libegl1-mesa-dev \
             dpkg tar
