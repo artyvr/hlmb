@@ -100,7 +100,7 @@ Why some packages differ from early design names in root `ARCHITECTURE.md`:
 
 Production stack (`docker-compose.yml`):
 - Two self-contained multi-stage images built from source:
-  - `musicbox/backend:1.0.0` (`deploy/docker/Dockerfile.backend`): `golang:1.24-alpine` static `CGO_ENABLED=0` build (`-trimpath -ldflags="-s -w"`) -> `alpine:3.21` runtime with `ca-certificates`, `ffmpeg`, `tzdata`. Runs as fixed non-root `10001:10001`. Uses `busybox wget` healthcheck against `/readyz`.
+  - `musicbox/backend:1.0.0` (`deploy/docker/Dockerfile.backend`): `golang:1.25-alpine` (`GOTOOLCHAIN=auto`) static `CGO_ENABLED=0` build (`-trimpath -ldflags="-s -w"`) -> `alpine:3.21` runtime with `ca-certificates`, `ffmpeg`, `tzdata`. Runs as fixed non-root `10001:10001`. Uses `busybox wget` healthcheck against `/readyz`.
   - `musicbox/web:1.0.0` (`deploy/docker/Dockerfile.web`): `node:22-alpine` `npm ci` + `npm run build` -> `nginx:1.27-alpine`. Bakes `/usr/share/nginx/html` (Vite `dist/`) and all Nginx config into `/etc/nginx/conf.d/default.conf` and `/etc/nginx/snippets/*.inc`. Startup hook `/docker-entrypoint.d/11-musicbox-resolver.sh` populates `/etc/nginx/snippets/musicbox-resolver.inc` from live `/etc/resolv.conf` (works with Docker `127.0.0.11` embedded DNS and Podman `aardvark-dns` gateway IPs).
   - `postgres:16-alpine` (stock image).
 - Volumes:
