@@ -4,7 +4,7 @@
 
 | Toolchain | Required version | Notes |
 |---|---|---|
-| Go | `go.mod` declares `go 1.24.0` — use **Go 1.24+** (developed/tested with newer toolchains too, e.g. Go 1.27.5). Production image uses `golang:1.24-alpine`. | Go 1.24 stdlib features (`os.OpenRoot`) are used. `go env CGO_ENABLED=0` builds static binary. |
+| Go | `go.mod` declares `go 1.24.0` — use **Go 1.24+** (developed/tested with newer toolchains too, e.g. Go 1.27.5). Production image uses `golang:1.25-alpine` with `GOTOOLCHAIN=auto`. | Go 1.24 stdlib features (`os.OpenRoot`) are used. `go env CGO_ENABLED=0` builds static binary. |
 | Node.js + npm | **Node 22** (LTS) with `npm` 10 (`web/package-lock.json` lockfile is committed — always use `npm ci`, not `npm install`, for reproducible installs) | App calls same-origin relative `/api/v1` URLs; Vite dev server proxies `/api` (incl. WebSocket) to `VITE_API_PROXY` (default `http://127.0.0.1:8080`). |
 | PostgreSQL | **PostgreSQL 16** (`postgres:16-alpine`, extensions `citext` and `pg_trgm` created by migrations) | Needed for integration tests, migrations tests against DB, and running backend locally. |
 | Docker / Podman | Docker Engine 24+ with Compose v2, or rootless Podman 5/6 | Only needed for Compose stack runs & image builds, not for `go test` on unit packages. |
