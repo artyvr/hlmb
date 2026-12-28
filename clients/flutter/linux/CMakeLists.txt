@@ -46,7 +46,10 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   # flutter_secure_storage_linux (`operator "" _json` with space) on newer Clang
   # (Clang 19+ enables -Wdeprecated-literal-operator under -Wall). These flags
   # follow -Werror in target_compile_options and override CXXFLAGS warnings.
-  target_compile_options(${TARGET} PRIVATE -Wall -Werror -Wno-deprecated-literal-operator -Wno-error=deprecated-literal-operator)
+  target_compile_options(${TARGET} PRIVATE -Wall -Werror)
+  if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-literal-operator -Wno-error=deprecated-literal-operator)
+  endif()
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()

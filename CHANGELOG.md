@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Исправлено переполнение карточек, списков треков, нижнего и полноэкранного плеера длинными названиями/исполнителями: многоточие с `title`-подсказкой, `min-width: 0`, `table-layout: fixed` и адаптивная ширина колонок действий; выбор плейлиста для добавления трека вынесен в модальное окно «Добавить в плейлист».
 - Обновлены unit-тесты Vitest (110 тестов, включая плюрализацию, локализацию ошибок и Catppuccin-темы) и сценарии Playwright E2E под русский UI с проверками переполнения и палитр.
 
+### Changed (Клиенты Flutter — Windows, Linux, Android)
+
+- Клиенты Flutter для Windows, Linux и Android (общий код `clients/flutter`, а также iOS) получили тот же пакет изменений интерфейса: полный русский язык (экраны, вкладки, формы, `tooltip`, диалоги, SnackBar, подписи Material `ru_RU`, ошибки API через `localizeApiMessage` без префиксов/сырого английского), склонения и даты `ru-RU`, 4 темы Catppuccin (`mocha`, `macchiato`, `frappe`, `latte`) с превью палитры в настройках и двусторонней синхронизацией `settings.theme` с веб-версией через WS.
+- Заменены иконки на современные Material rounded и векторный логотип `MusicBoxLogo`; обновлена иконка приложения на Android (adaptive + legacy PNG, стартовый экран `#1e1e2e`), Windows (`app_icon.ico` 16–256 px 32-бит с альфой) и Linux (иконка окна из бандла и `hicolor` иконка в `.deb` через обновлённый `scripts/package-linux-release.sh`).
+- Исправлено переполнение длинными названиями в `TrackTile`, карточках альбомов/исполнителей, шапках детальных страниц, сегментах поиска и плеере (многоточие + `Tooltip`, компактные кнопки 36 px, `Wrap`, прокрутка, скроллящиеся модальные окна).
+- Функциональная синхронизация с вебом: модальный «Добавить в плейлист» с созданием плейлиста на месте, создание плейлиста с описанием и видимостью, живой поиск с debounce 300 мс, редактор LRC-текста песни с дружелюбным пустым состоянием при 404, подтверждение очистки истории, управление удалением плейлиста только для владельца, зелёное уведомление «Пароль изменён. Войдите с новым паролем.».
+- Исправлен нативный SIGSEGV на Linux при работе libmpv/LuaJIT: в `linux/runner/CMakeLists.txt` системный `libgcc_s` (`_Unwind_RaiseException@@GCC_3.0`) ставится в `DT_NEEDED` перед `libflutter_linux_gtk.so`, чтобы `libluajit` не перехватывал чужой LLVM unwinder; пакет `media_kit` остаётся стандартным из pub.dev. Сборка Linux поддерживает и GCC, и Clang (`linux/CMakeLists.txt`).
+- Исправлен `--dart-define=MUSICBOX_API_BASE` в release AOT (`const String.fromEnvironment` в `lib/config.dart`).
+- Тесты Flutter: `flutter analyze` без замечаний, `flutter test` — **87 passed** (включая новый `test/i18n_and_themes_test.dart` на плюрализацию, ошибки API, палитры Catppuccin, синхронизацию темы и переполнения на 320/360 px и Windows-сценарии); живой `integration_test/smoke_test.dart` пройден на эмуляторе Android 14 против `http://192.168.50.51` (реальное воспроизведение ExoPlayer), Linux release из `.deb` проверен с реальным стримингом libmpv и 380-секундной стабильностью воспроизведения без падений.
+
 ## [1.0.0] - 2026-12-26
 
 First production release of MusicBox, a self-hosted multi-user music streaming server and web/native clients.
