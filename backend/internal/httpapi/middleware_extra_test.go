@@ -79,7 +79,7 @@ func TestStatusWriterServeContentOverRealHTTP(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req, _ := http.NewRequest(method, srv.URL, nil)
 		req.Header.Set("Range", "bytes=16-47")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +362,10 @@ func TestStreamLimitAndAuthGuards(t *testing.T) {
 	mw := s.streamLimit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		select {
 		case entered <- struct{}{}:
-			<-release
+			select {
+			case <-release:
+			case <-time.After(5 * time.Second):
+			}
 		default:
 		}
 		w.WriteHeader(200)
@@ -375,7 +378,12 @@ func TestStreamLimitAndAuthGuards(t *testing.T) {
 		rec := httptest.NewRecorder()
 		mw.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/s", nil))
 	}()
-	<-entered
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("timed out waiting for first stream to enter handler")
+	}
 
 	rec := httptest.NewRecorder()
 	mw.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/s", nil))

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestConnectAndMigrate(t *testing.T) {
@@ -14,7 +15,8 @@ func TestConnectAndMigrate(t *testing.T) {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 
 	database, err := Connect(ctx, databaseURL, logger)
 	if err != nil {

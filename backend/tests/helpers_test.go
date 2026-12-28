@@ -38,6 +38,12 @@ func assertSafeTestDatabaseURL(t *testing.T, rawURL string) {
 	}
 }
 
+var (
+	testHTTPClient    = &http.Client{Timeout: 120 * time.Second}
+	testHTTPRawClient = &http.Client{Timeout: 120 * time.Second}
+	testProbeClient   = &http.Client{Timeout: 2 * time.Second}
+)
+
 type httpEnv struct {
 	srv      *httpapi.Server
 	ts       *httptest.Server
@@ -118,10 +124,12 @@ func setupHTTPEnv(t *testing.T, modify func(*config.Config)) *httpEnv {
 	ts := httptest.NewServer(srv.NewRouter())
 	// Registered SECOND so LIFO runs BEFORE database.Close.
 	t.Cleanup(func() {
-		ts.Close()
-		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		// Stop WS hub, scanners and transcoder FIRST so handlers unblock and finish,
+		// then close the HTTP test server (avoiding ts.Close blocking on live streams).
+		sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		_ = srv.Shutdown(sctx)
 		cancel()
+		ts.Close()
 	})
 
 	adminHash, err := auth.HashPassword("admin-password-123")
@@ -147,7 +155,10 @@ func setupHTTPEnv(t *testing.T, modify func(*config.Config)) *httpEnv {
 
 func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	_, err := pool.Exec(context.Background(), `
+	// Bounded context: never block forever if a leaked transaction/lock remains in Postgres.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := pool.Exec(ctx, `
 		TRUNCATE users, user_sessions, auth_login_attempts,
 		         scan_errors, scan_runs, playlist_tracks, playlists, favorites, play_history, lyrics,
 		         track_artists, tracks, albums, artists, library_roots
@@ -199,7 +210,7 @@ func doHTTP(t *testing.T, baseURL, method, path string, jsonBody any, token stri
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s failed: %v", method, path, err)
 	}
@@ -227,7 +238,7 @@ func doHTTPRaw(t *testing.T, baseURL, method, path, token string, body io.Reader
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPRawClient.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s failed: %v", method, path, err)
 	}

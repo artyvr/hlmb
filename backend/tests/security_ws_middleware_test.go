@@ -266,11 +266,22 @@ func TestMetricsEndpointLiveAndWS101Label(t *testing.T) {
 	conn := dialWSTest(t, base, "/api/v1/ws", env.adminTok, nil)
 	conn.close()
 
-	resp, raw := doHTTPRaw(t, base, http.MethodGet, "/metrics", "", nil, nil)
-	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") {
-		t.Fatalf("/metrics = %d ct=%s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	// Server middleware records HTTP status 101 in defer AFTER the WS handler loop
+	// exits on connection close. Poll /metrics until that asynchronous observation
+	// lands instead of assuming it is visible immediately after client Close().
+	var text string
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		resp, raw := doHTTPRaw(t, base, http.MethodGet, "/metrics", "", nil, nil)
+		if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") {
+			t.Fatalf("/metrics = %d ct=%s", resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		text = string(raw)
+		if strings.Contains(text, `code="101"`) || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	text := string(raw)
 	for _, want := range []string{
 		"musicbox_http_requests_total{", `method="GET"`, `code="101"`,
 		"musicbox_http_request_duration_seconds_sum", "musicbox_http_request_duration_seconds_count",

@@ -859,7 +859,7 @@ func TestUserSettingsMergeAndNULValidation(t *testing.T) {
 		req, _ := http.NewRequest(http.MethodPatch, base+"/api/v1/users/me", strings.NewReader(rawJSON))
 		req.Header.Set("Authorization", "Bearer "+tokA)
 		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := testHTTPClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

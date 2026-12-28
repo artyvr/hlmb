@@ -174,7 +174,7 @@ func doHTTPNoT(baseURL, method, path string, jsonBody any) (int, map[string]any)
 		return 0, nil
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient.Do(req)
 	if err != nil {
 		return 0, nil
 	}
@@ -549,7 +549,10 @@ func TestServerBinarySIGTERMGracefulShutdownAndBootstrap(t *testing.T) {
 		case <-doneCh:
 		default:
 			_ = cmd.Process.Kill()
-			<-doneCh
+			select {
+			case <-doneCh:
+			case <-time.After(10 * time.Second):
+			}
 		}
 	})
 
@@ -557,7 +560,7 @@ func TestServerBinarySIGTERMGracefulShutdownAndBootstrap(t *testing.T) {
 	ready := false
 	deadline := time.Now().Add(25 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(baseURL + "/readyz")
+		resp, err := testProbeClient.Get(baseURL + "/readyz")
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == 200 {

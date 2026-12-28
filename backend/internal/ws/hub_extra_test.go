@@ -437,7 +437,10 @@ func TestHubMaxClientsConcurrentHandshakesNeverOvershoot(t *testing.T) {
 				if err == nil {
 					got101.Add(1)
 					dialWg.Done() // dial phase complete BEFORE waiting on release
-					<-release     // hold slot until ALL dial attempts have completed
+					select {
+					case <-release: // hold slot until ALL dial attempts have completed
+					case <-time.After(15 * time.Second):
+					}
 					_ = c.Close()
 					return
 				}

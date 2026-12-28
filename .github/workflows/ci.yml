@@ -36,10 +36,10 @@ jobs:
       MUSICBOX_TEST_DATABASE_URL: postgres://musicbox:postgres@localhost:5432/musicbox_test?sslmode=disable
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -55,7 +55,7 @@ jobs:
 
       - name: Backend tests (race + PostgreSQL integration + migrations)
         working-directory: backend
-        run: go test -race -count=1 -coverprofile=coverage.out ./...
+        run: python3 ../scripts/go-test-ci.py -- go test -race -count=1 -timeout=5m -coverprofile=coverage.out ./...
 
       - name: Verify OpenAPI 3.1 and router parity
         run: python3 scripts/verify-openapi.py --include-infra --strict-param-names --strict-security
@@ -69,10 +69,10 @@ jobs:
         working-directory: web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -99,7 +99,7 @@ jobs:
         working-directory: clients/flutter
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -126,10 +126,10 @@ jobs:
         working-directory: clients/flutter
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -161,7 +161,7 @@ jobs:
         working-directory: clients/flutter
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Linux desktop toolchain and audio plugins deps
         run: |
@@ -193,7 +193,7 @@ jobs:
         working-directory: clients/flutter
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -217,7 +217,7 @@ jobs:
         working-directory: clients/flutter
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -243,7 +243,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install ffmpeg
         run: |
