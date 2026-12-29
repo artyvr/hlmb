@@ -1,5 +1,5 @@
 name: musicbox
-description: Self-hosted multi-user music streaming client for MusicBox (Android, iOS, Windows, Linux).
+description: Self-hosted multi-user music streaming client for MusicBox (Android, Windows, Linux).
 publish_to: none
 version: 1.0.0+1
 

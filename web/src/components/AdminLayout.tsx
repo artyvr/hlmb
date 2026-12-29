@@ -5,6 +5,7 @@ const links: Array<{ to: string; label: string; icon: IconName; end?: boolean }>
   { to: '/admin', label: 'Обзор', icon: 'activity', end: true },
   { to: '/admin/users', label: 'Пользователи', icon: 'users' },
   { to: '/admin/library', label: 'Библиотека', icon: 'folder' },
+  { to: '/admin/downloads', label: 'Клиенты и ссылки', icon: 'download' },
   { to: '/admin/logs', label: 'Журналы', icon: 'fileText' },
   { to: '/admin/settings', label: 'Настройки', icon: 'sliders' },
 ];

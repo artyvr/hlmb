@@ -18,7 +18,7 @@ This guide explains how to publish MusicBox on GitHub, configure the GitHub Acti
 
 | Workflow | File | Triggers | What it does | Publishes? |
 |---|---|---|---|---|
-| **CI** | `.github/workflows/ci.yml` | Push to `main`/`master`/`v*`, PRs, manual dispatch | Backend vet + race tests on Postgres 16 + OpenAPI strict parity; web typecheck/test/build; Flutter analyze/test; Android APK, Linux, Windows and iOS (`--no-codesign`) builds; full Compose build + seed + smoke + backup/restore round-trip on Docker Engine | No — quality gate CI |
+| **CI** | `.github/workflows/ci.yml` | Push to `main`/`master`/`v*`, PRs, manual dispatch | Backend vet + race tests on Postgres 16 + OpenAPI strict parity; web typecheck/test/build; Flutter analyze/test; Android APK, Linux and Windows builds; full Compose build + seed + smoke + backup/restore round-trip on Docker Engine | No — quality gate CI |
 | **Release Clients** | `.github/workflows/release-clients.yml` | Tags `v*`; `workflow_dispatch` | `verify-source` gate (backend race tests, OpenAPI, web tests, Flutter tests) runs **in parallel** with client builds. Builds Android APKs + AAB, Windows zip, Linux tar.gz + deb; verifies signatures/structures; generates `SHA256SUMS.txt` and release notes from `CHANGELOG.md` | **GitHub Release** on `v*` tags (or manual `create_release=true`) |
 | **Docker Hub Images** | `.github/workflows/docker-hub.yml` | Tags `v*`; `workflow_dispatch` | `verify-source` gate (backend race tests, OpenAPI, both Compose `config` validations) runs **before any push**. Builds multi-arch (`linux/amd64,linux/arm64`) backend and web images, pushes to **one** Docker Hub repo with `backend-*` and `web-*` tags, then verifies the pushed multi-arch manifests on Docker Hub | **Docker Hub images** |
 
@@ -95,9 +95,8 @@ keytool -genkeypair -v \
   -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 \
   -alias upload -storetype JKS
 
-# 2. Convert to single-line base64 file (Linux: base64 -w 0; macOS: base64 without line breaks by default):
+# 2. Convert to single-line base64 file (Linux: base64 -w 0):
 base64 -w 0 upload-keystore.jks > keystore.b64        # Linux
-# base64 -i upload-keystore.jks -o keystore.b64        # macOS
 
 # 3. Upload to GitHub using GitHub CLI (avoids pasting secret text into shell history):
 gh secret set ANDROID_KEYSTORE_BASE64 --repo <owner>/<repo> < keystore.b64
@@ -108,7 +107,7 @@ gh secret set ANDROID_KEY_PASSWORD --repo <owner>/<repo>        # prompts hidden
 shred -u keystore.b64 2>/dev/null || rm -f keystore.b64
 ```
 
-iOS note: installable iOS builds require an Apple Developer Program account and provisioning in Xcode, so public release workflows intentionally do not distribute unsigned iOS binaries; `ci.yml` verifies `flutter build ios --release --no-codesign` compiles on `macos-latest`.
+Client release scope: `Release Clients` builds Android (`.apk`/`.aab`), Windows (`.zip`) and Linux (`.tar.gz`/`.deb`) packages only. iOS/macOS client builds are not supported or produced.
 
 ---
 
@@ -228,7 +227,7 @@ Backup/restore details: `docs/deployment/backup-restore.md`. Upgrade details: `d
 - [ ] `VERSION` (`1.0.0`), `clients/flutter/pubspec.yaml` (`1.0.0+1`), `web/package.json` (`1.0.0`) and `CHANGELOG.md` (`## [1.0.0] ...`) match.
 - [ ] GitHub secrets set: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (+ optional `DOCKERHUB_NAMESPACE` variable, optional four `ANDROID_KEYSTORE_*` secrets).
 - [ ] Private Vulnerability Reporting enabled under GitHub **Security** settings (`SECURITY.md` points users there).
-- [ ] Push to `main` -> `CI` green on native Linux/Windows/macOS runners.
+- [ ] Push to `main` -> `CI` green on native Linux and Windows runners.
 - [ ] First release: push `v1.0.0` tag -> check `Release Clients` and `Docker Hub Images` runs go green:
   - GitHub Release `v1.0.0` contains 10 assets including `SHA256SUMS.txt` and `docker-compose.hub.yml`.
   - Docker Hub `<namespace>/musicbox` repository is Public and shows `backend-1.0.0`, `web-1.0.0`, `backend-latest`, `web-latest` tags with `amd64` + `arm64` architectures.

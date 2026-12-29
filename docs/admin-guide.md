@@ -208,3 +208,42 @@ Common errors to recognize:
 - `503 stream_limit_reached` + `Retry-After: 5`: simultaneous stream cap reached — raise `MUSICBOX_MAX_CONCURRENT_STREAMS` for larger households.
 - Tracks marked missing after NAS hiccup: check Admin -> Library -> Scan runs & errors for root/walk errors; scans skip deletion reconciliation on incomplete walks, and a clean rescan once the mount is healthy restores availability.
 - Backend unhealthy right after `.env` edit: run `docker compose config` to validate interpolation and `docker compose logs backend --tail 50` — startup config validation prints the exact invalid variable name(s).
+
+---
+
+## Client download links («Клиенты и ссылки»)
+
+Administrators can manage where users download Android, Windows and Linux client applications. Only these three platforms are supported (iOS and macOS clients are not part of the project).
+
+### Web UI
+
+1. Open **Панель управления → Клиенты и ссылки** (Admin → Clients & links, route `/admin/downloads`).
+2. For each of the three platforms (**Android**, **Windows**, **Linux**) you can edit:
+   - **Ссылка на скачивание с GitHub** (`github_url`) — e.g. a direct asset link on `https://github.com/<owner>/<repo>/releases/download/...` or a release page URL;
+   - **Локальная ссылка** (`local_url`) — either a server-relative path starting with a single `/` (for example `/api/v1/client-downloads/files/<filename>`) or a full `http://` / `https://` URL on your LAN;
+   - **Источник по умолчанию** (`primary_source`) — `github` or `local` (makes that source's button primary/highlighted on the user page);
+   - **Название**, **Подпись версии** and **Подсказка** — texts shown on the user download page.
+3. Edit **Ссылка на страницу релизов GitHub** (`github_releases_url`) for the top-level "Все релизы на GitHub" button (leave empty to hide it).
+4. Click **Сохранить ссылки**. Validation runs both in the browser and on the backend:
+   - only `http://` or `https://` URLs (with a host, no whitespace) or relative paths starting with a single `/` are accepted — `javascript:` URLs, protocol-relative `//host/...` links and spaces inside URLs are rejected with HTTP `400`;
+   - every platform must keep at least one non-empty link (`github_url` or `local_url`);
+   - non-admin users get HTTP `403` on `PUT /api/v1/admin/client-downloads`.
+
+Buttons **Вернуть стандартные ссылки** (prefill built-in defaults) and **Отменить изменения** (discard unsaved form edits) help recover quickly.
+
+### Where users download
+
+All logged-in users (not only admins) see **Скачать клиенты** in the sidebar (`/downloads`). It displays both available sources per platform (**Скачать с GitHub** and **Скачать локально**) and links to the GitHub Releases page.
+
+API endpoints:
+
+- `GET /api/v1/client-downloads` — any authenticated user; returns the saved configuration or defaults when nothing has been saved yet (`updated_at: null`).
+- `PUT /api/v1/admin/client-downloads` — admin only; persists the full configuration in PostgreSQL (`server_settings`, key `client_downloads`) and returns it with `updated_at`.
+- `GET /api/v1/client-downloads/files/{filename}` — public download endpoint (no auth header needed, so normal browser `<a href>` downloads work directly), supports `Range` requests and returns `Content-Disposition: attachment`.
+
+### Hosting client packages locally on the server
+
+1. Put release packages named by your choice into `./downloads/` on the host next to `docker-compose.yml` (or set `MUSICBOX_DOWNLOADS_PATH` in `.env` to another host directory). Compose mounts it read-only into the backend container at `/downloads` (`MUSICBOX_DOWNLOADS_DIR=/downloads`).
+2. Allowed filenames: ASCII letters, digits, `.`, `_`, `-` (max 200 chars, must start with a letter/digit, no `..`), ending in `.apk`, `.aab`, `.zip`, `.tar.gz` or `.deb`. Subdirectories, hidden files and path traversal are refused.
+3. In **Клиенты и ссылки** set each platform's `local_url` to `/api/v1/client-downloads/files/<exact filename>` (matching filename case exactly) and optionally set `primary_source` to `local`.
+4. If files come from another LAN host (e.g. a local NAS), use a full `http://192.168.x.x/...` link instead — both forms work in the UI.

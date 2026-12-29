@@ -3,6 +3,8 @@ import type {
   AdminLogEntry,
   AdminTrackInfo,
   Album,
+  ClientDownloadsConfig,
+  ClientDownloadsUpdateRequest,
   Artist,
   AuthResult,
   Favorite,
@@ -402,6 +404,9 @@ export const api = {
   // Admin
   adminStats: () => request<AdminDashboardStats>('/admin/stats'),
   adminSettings: () => request<Record<string, unknown>>('/admin/settings'),
+  clientDownloads: () => request<ClientDownloadsConfig>('/client-downloads'),
+  adminUpdateClientDownloads: (body: ClientDownloadsUpdateRequest) =>
+    request<ClientDownloadsConfig>('/admin/client-downloads', { method: 'PUT', body }),
   adminLogs: (limit = 200) => request<{ items: AdminLogEntry[] }>(`/admin/logs${qs({ limit })}`),
   adminListUsers: (limit = 100, cursor = '') => request<Page<User>>(`/admin/users${qs({ limit, cursor: cursor || undefined })}`),
   adminCreateUser: (body: { username: string; password: string; display_name?: string; role?: 'admin' | 'user' }) =>

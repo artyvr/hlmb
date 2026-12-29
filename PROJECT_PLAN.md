@@ -2,7 +2,7 @@
 
 ## 1. Vision
 
-MusicBox is a self-hosted music streaming platform for personal/family use. It provides a centralized server with local audio storage, multi-user access, and clients for web, desktop (Windows/Linux), and mobile (Android/iOS).
+MusicBox is a self-hosted music streaming platform for personal/family use. It provides a centralized server with local audio storage, multi-user access, and clients for web, desktop (Windows/Linux), and mobile (Android).
 
 This is a production-grade product (not a demo): real authentication, real library scanning, real streaming with range support, real multi-user isolation, and real deployability on a Linux server via Docker Compose.
 
@@ -55,7 +55,7 @@ This is a production-grade product (not a demo): real authentication, real libra
 
 ### Mobile/Desktop Client
 - **Flutter (stable)** + Dart.
-- **Audio:** `just_audio` + `audio_service` on Android/iOS (background, notification/lockscreen controls) and `media_kit` (libmpv) on Linux/Windows (`just_audio` has no Linux/Windows native plugin), with Linux MPRIS media controls over D-Bus (Windows SMTC not wired in v1.0).
+- **Audio:** `just_audio` + `audio_service` on Android (background, notification/lockscreen controls) and `media_kit` (libmpv) on Linux/Windows (`just_audio` has no Linux/Windows native plugin), with Linux MPRIS media controls over D-Bus (Windows SMTC not wired in v1.0).
 - **State:** Riverpod or Bloc (choose one; Riverpod preferred for simplicity).
 - **Storage:** secure storage for tokens, local DB/cache (drift/isar) for offline metadata cache (optional v1.1).
 
@@ -71,7 +71,7 @@ Monorepo with modular boundaries:
 
 - `backend/` — Go API server (domain modules: auth, users, library, metadata, streaming, playlists, favorites, history, search, admin, ws).
 - `web/` — React web app (also hosts admin UI under role-gated routes).
-- `clients/flutter/` — Flutter app targeting Android/iOS/Windows/Linux.
+- `clients/flutter/` — Flutter app targeting Android/Windows/Linux.
 - `deploy/` — Docker/Nginx configs.
 - `docs/` — architecture, API, deployment, development.
 
@@ -132,7 +132,7 @@ Files are referenced by path relative to configured library roots; DB never stor
 4. **Music API** — catalog/search/playlists/favorites/history/lyrics/streaming/range.
 5. **Web client** — full web UI with player, EQ, lyrics, settings.
 6. **Admin panel** — admin UI (can be integrated into web app).
-7. **Flutter client** — Android/iOS/Windows/Linux app with native audio.
+7. **Flutter client** — Android/Windows/Linux app with native audio.
 8. **Optimization** — perf, security hardening, tests, query/stream tuning.
 9. **Production release** — final packaging, docs, backup/restore verification, clean-server install test.
 
@@ -168,7 +168,7 @@ Readiness matrix verified on 2026-12-26 (full evidence in `docs/release-checklis
 | Documented API | PASS | OpenAPI 3.1 (`docs/api/openapi.yaml`): 58 paths / 75 operations; strict parity check (`--include-infra --strict-param-names --strict-security`) 75/75 with 0 warnings. |
 | Working web client | PASS | Vitest 99/99 (13 files), Playwright E2E 16/16 (3 runs), container cross-stack browser checks 8/8 groups. |
 | Flutter core playback & smoke tests | PASS on Android/Linux | 67 host unit/widget tests pass, real libmpv decode smoke passes, live API test passes through container Nginx, Android 14 KVM emulator UI smoke and background/FGS/media-button runtime tests pass. |
-| Flutter native binaries for 4 targets | PARTIAL (external OS runners required) | Android release APKs & Linux release bundle **built locally**; Windows and iOS native binaries cannot be built on Linux — CI jobs on `windows-latest` and `macos-latest` are configured and **must run before release distribution**. Physical iOS device testing likewise requires macOS + iPhone. |
+| Flutter native binaries for 3 targets (Android, Windows, Linux) | PARTIAL (Windows native CI runner required) | Android release APKs & Linux release bundles **built and verified**; Windows native binary is built by `windows-latest` CI and **must pass before release distribution**. iOS/macOS targets removed. |
 | Tests for core scenarios & load/race safety | PASS | Backend `-race` with PostgreSQL: 97 top-level PASS, 0 FAIL, 2 opt-in scale SKIPs (scale suite run separately and passed); cross-package coverage 79.6%. Load/isolation/stream-cap tests green. |
 | Offline-LAN operation (no external deps) | PASS | Container cross-stack browser test confirmed 0 external network requests during login/browse/playback; fonts/icons/assets served locally. |
 | Backup/restore & clean-install safety | PASS | 23/23 backup/restore matrix checks passed (atomicity, non-sourcing `.env`, 0600 permissions, round-trip, auto-rollback on bad SQL and on failed readiness); clean fresh-volume install + smoke + backup passed. |
@@ -180,9 +180,9 @@ Phases **1–9 implementation is complete** in the monorepo, and every verificat
 
 Remaining release steps that require external machines/accounts (documented step-by-step in `docs/release-checklist.md`):
 
-1. Run `.github/workflows/ci.yml` on GitHub (or native hosts) so `windows-latest` produces the Windows release bundle and `macos-latest` produces the unsigned iOS build.
-2. Sign Android releases with an upload keystore (`android/key.properties`) for distribution, and configure Apple signing in Xcode for iOS device/App Store builds.
-3. Run physical device checks (physical iPhone and Android handset: real headset/Bluetooth buttons, OEM battery-saving behavior, acoustic playback, >=5 min background soak).
+1. Run `.github/workflows/ci.yml` on GitHub so `windows-latest` produces the Windows release bundle and `ubuntu-latest` produces Android APKs and Linux bundles.
+2. Sign Android releases with an upload keystore (`android/key.properties`) for distribution.
+3. Run physical device checks (physical Android handset: real headset/Bluetooth buttons, OEM battery-saving behavior, acoustic playback, >=5 min background soak).
 4. Put the tree in a Git repository and create annotated tag `v1.0.0` after CI on the tagged commit is green.
 
 ## Q&A Resolved by This Plan

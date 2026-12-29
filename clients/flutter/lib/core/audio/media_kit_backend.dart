@@ -6,7 +6,7 @@ import 'audio_backend.dart';
 
 /// `media_kit` (libmpv) adapter for desktop Linux and Windows audio.
 ///
-/// Never instantiate on Android/iOS (their native mpv libraries are intentionally
+/// Never instantiate on Android (their native mpv libraries are intentionally
 /// not bundled so mobile packages stay small and never pull desktop plugins).
 /// `MediaKit.ensureInitialized()` runs lazily inside [init] — never at import time
 /// and never in headless unit tests that inject a fake `AudioBackend`.

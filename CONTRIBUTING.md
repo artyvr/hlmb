@@ -12,7 +12,7 @@ Thank you for helping improve MusicBox! This guide covers local setup, mandatory
 
 - `backend/` — Go API server (`chi`, `pgx`, `golang-migrate`, `gorilla/websocket`). Go version in `backend/go.mod` (`go 1.24.0`, tested on Go 1.24+ and Go 1.27).
 - `web/` — React 18 + TypeScript + Vite SPA and admin UI (Node 22, npm lockfile committed).
-- `clients/flutter/` — Flutter client (`3.50.4` pinned in workflows) for Android, iOS, Windows and Linux (`just_audio`/`audio_service` on Android/iOS, `media_kit` on Linux/Windows).
+- `clients/flutter/` — Flutter client (`3.50.4` pinned in workflows) for Android, Windows and Linux (`just_audio`/`audio_service` on Android, `media_kit` on Linux/Windows; iOS and macOS are not supported).
 - `deploy/` — Dockerfiles (`deploy/docker/`), hardened Nginx configs (`deploy/nginx/`), systemd backup timer examples (`deploy/systemd/`).
 - `scripts/` — production & verification scripts (`init-env.sh`, `init-hub-env.py`, `backup.sh`, `restore.sh`, `smoke-stack.sh`, `cross-stack-verify.cjs`, `verify-openapi.py`, packaging scripts).
 - `docs/` — architecture, OpenAPI spec, deployment, backup/restore, performance and release docs.
@@ -52,7 +52,7 @@ make release-check MUSICBOX_TEST_DATABASE_URL='postgres://...'  # or pass MUSICB
 
 - **Never run `scripts/verify-openapi.py` concurrently with `go test`.** The checker temporarily writes and deletes a `*_test.go` file in `backend/internal/httpapi` to walk chi routes; concurrent compilation can fail with "file not found". Run sequentially (or via `make release-check`, which orders steps sequentially).
 - Always use **literal** keys in `String.fromEnvironment('KEY')` — `String.fromEnvironment(variable)` is a compile-time macro that returns `""`. For live Flutter UI smoke on Android emulator pass `--dart-define="MUSICBOX_SMOKE_REQUIRE_LIVE=true"` and verify login/logout in backend logs.
-- Linux/Windows desktop audio uses `media_kit` (libmpv); Linux runtime requires `libmpv2`/`libmpv1` on user machines. `just_audio`/`audio_service` are used on Android/iOS only (no native Linux/Windows plugin exists).
+- Linux/Windows desktop audio uses `media_kit` (libmpv); Linux runtime requires `libmpv2`/`libmpv1` on user machines. `just_audio`/`audio_service` are used on Android only (no native Linux/Windows plugin exists).
 - Keep `material_ui` dependency in Flutter — it is the official Flutter 3.50 Material library package, not a random third-party lookalike.
 
 ## Pull requests
@@ -66,7 +66,7 @@ make release-check MUSICBOX_TEST_DATABASE_URL='postgres://...'  # or pass MUSICB
 6. Open a PR using the repository PR template. CI (`.github/workflows/ci.yml`) runs:
    - Backend vet, race tests on PostgreSQL 16, OpenAPI strict parity.
    - Web typecheck, Vitest and production build.
-   - Flutter analyze & unit/widget tests, Android APK, Linux, Windows and iOS (`--no-codesign`) release builds.
+   - Flutter analyze & unit/widget tests, Android APK, Linux and Windows release builds.
    - Full Docker Compose build -> seed -> `smoke-stack.sh` -> backup & restore round-trip on Docker Engine.
 
 ## Releases, GitHub client packages and Docker Hub

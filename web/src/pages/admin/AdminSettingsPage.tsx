@@ -6,7 +6,7 @@ const groups: Array<{ title: string; keys: string[] }> = [
   { title: 'Сервер', keys: ['http_addr', 'log_level', 'log_format', 'trusted_proxy', 'trusted_proxy_cidrs', 'cors_origins'] },
   { title: 'Аутентификация и безопасность', keys: ['jwt_access_ttl', 'jwt_refresh_ttl', 'max_login_attempts', 'login_rate_window', 'auth_rate_limit_per_min', 'allow_registration', 'stream_token_ttl'] },
   { title: 'База данных', keys: ['db_host', 'db_port', 'db_name', 'db_sslmode'] },
-  { title: 'Медиатека и аудио', keys: ['music_path', 'scan_interval', 'scan_workers', 'scan_batch_size', 'cache_dir', 'transcoding_enabled', 'transcode_max_concurrency', 'transcode_timeout', 'transcode_cache_max_mb', 'transcode_cache_max_age', 'max_concurrent_streams', 'ws_max_clients', 'history_retention_days'] },
+  { title: 'Медиатека и аудио', keys: ['music_path', 'cache_dir', 'downloads_dir', 'scan_interval', 'scan_workers', 'scan_batch_size', 'transcoding_enabled', 'transcode_max_concurrency', 'transcode_timeout', 'transcode_cache_max_mb', 'transcode_cache_max_age', 'max_concurrent_streams', 'ws_max_clients', 'history_retention_days'] },
 ];
 
 const labels: Record<string, string> = {
@@ -28,6 +28,7 @@ const labels: Record<string, string> = {
   music_path: 'Путь к музыке',
   scan_interval: 'Интервал сканирования',
   cache_dir: 'Папка кэша',
+  downloads_dir: 'Папка локальных пакетов клиентов',
   transcoding_enabled: 'Транскодирование включено',
   trusted_proxy_cidrs: 'Доверенные сети прокси (CIDR)',
   auth_rate_limit_per_min: 'Лимит auth-запросов в минуту',

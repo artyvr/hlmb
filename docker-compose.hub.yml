@@ -111,6 +111,7 @@ services:
       MUSICBOX_TRUSTED_PROXY_CIDRS: "${MUSICBOX_TRUSTED_PROXY_CIDRS:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}"
       MUSICBOX_MUSIC_PATH: /music
       MUSICBOX_CACHE_DIR: /app/cache
+      MUSICBOX_DOWNLOADS_DIR: /downloads
       MUSICBOX_LOG_DIR: ${MUSICBOX_LOG_DIR:-}
       MUSICBOX_SCAN_INTERVAL: ${MUSICBOX_SCAN_INTERVAL:-15m}
       MUSICBOX_SCAN_WORKERS: ${MUSICBOX_SCAN_WORKERS:-4}
@@ -127,6 +128,8 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - "${MUSICBOX_MUSIC_PATH:-./music}:/music:ro"
+      # Optional local client packages (APK/ZIP/DEB) served via /api/v1/client-downloads/files/<name>.
+      - "${MUSICBOX_DOWNLOADS_PATH:-./downloads}:/downloads:ro"
       - cache_data:/app/cache
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]

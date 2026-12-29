@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 ///
 /// Definitions:
 /// - [backgroundPlayback]: playback continues without the app window focused.
-///   On Android/iOS this is OS-managed background audio via `audio_service`.
+///   On Android this is OS-managed background audio via `audio_service`.
 ///   On Linux/Windows audio keeps playing while the window is unfocused or
 ///   minimized, but **stops when the app process exits** (no tray daemon).
-/// - [lockScreenControls]: platform media controls (Android/iOS lockscreen &
+/// - [lockScreenControls]: platform media controls (Android lockscreen &
 ///   notification via `audio_service`, Linux desktop media controls via MPRIS).
 ///   Runtime activation is also tracked (`PlayerController.mediaControlsActive`).
 /// - [nativeEq]: platform supports native audio-effect EQ (Android
@@ -46,13 +46,11 @@ class Capabilities {
             ? 'web'
             : Platform.isAndroid
                 ? 'android'
-                : Platform.isIOS
-                    ? 'ios'
-                    : Platform.isWindows
-                        ? 'windows'
-                        : Platform.isLinux
-                            ? 'linux'
-                            : Platform.operatingSystem);
+                : Platform.isWindows
+                    ? 'windows'
+                    : Platform.isLinux
+                        ? 'linux'
+                        : Platform.operatingSystem);
     return capabilitiesForPlatform(os);
   }
 
@@ -64,16 +62,6 @@ class Capabilities {
           backgroundPlayback: true,
           lockScreenControls: true,
           nativeEq: true,
-          gapless: false,
-          appLevelCrossfade: false,
-          audioEngine: 'just_audio',
-        );
-      case 'ios':
-        return const Capabilities(
-          platform: 'ios',
-          backgroundPlayback: true,
-          lockScreenControls: true,
-          nativeEq: false,
           gapless: false,
           appLevelCrossfade: false,
           audioEngine: 'just_audio',
@@ -115,8 +103,6 @@ class Capabilities {
     switch (platform) {
       case 'android':
         return 'Android';
-      case 'ios':
-        return 'iOS';
       case 'windows':
         return 'Windows';
       case 'linux':
@@ -130,7 +116,7 @@ class Capabilities {
 
   String get backgroundPlaybackLabel {
     if (!backgroundPlayback) return 'Недоступно';
-    if (platform == 'android' || platform == 'ios') {
+    if (platform == 'android') {
       return 'Поддерживается (фоновое аудио audio_service)';
     }
     return 'Играет, пока приложение открыто или свёрнуто (останавливается при выходе)';

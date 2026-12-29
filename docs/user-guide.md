@@ -1,6 +1,6 @@
 # MusicBox User Guide (Web & Native Clients)
 
-This guide covers listening to music on a MusicBox server (version `1.0.0`) using the browser web app or the Flutter app on Android, iOS, Linux or Windows.
+This guide covers listening to music on a MusicBox server (version `1.0.0`) using the browser web app or the Flutter app on Android, Linux or Windows (clients are supported only for Android, Linux and Windows — iOS/macOS are not supported).
 
 ## 1. Connecting & signing in
 
@@ -58,7 +58,7 @@ The quality selector offers:
 ### Keyboard & media keys (web)
 
 - In the **fullscreen player**: `Space` toggles play/pause (ignored while typing in an input/button), `ArrowRight` seeks **+5 s**, `ArrowLeft` seeks **-5 s**, `Escape` closes the fullscreen view.
-- Media hardware keys and OS media widgets (browser MediaSession on web; lockscreen/notification on Android/iOS; MPRIS media keys on Linux) control playback.
+- Media hardware keys and OS media widgets (browser MediaSession on web; lockscreen/notification on Android; MPRIS media keys on Linux) control playback.
   - `Play` and `Pause` are explicit and idempotent: pressing Play when already playing keeps playing.
 
 ## 4. Lyrics
@@ -78,12 +78,12 @@ The quality selector offers:
 
 ## 6. Equalizer & audio features (honest per platform)
 
-| Feature | Web SPA | Android (Flutter) | iOS (Flutter) | Linux (Flutter) | Windows (Flutter) |
-|---|---|---|---|---|---|
-| 10-band EQ (`32 Hz` – `16 kHz`) + presets | Real Web Audio `BiquadFilter` DSP | Real native `android.media.audiofx.Equalizer` DSP **only if** your device audio HAL attaches an effect to MusicBox's session | Settings/presets saved, **no DSP** | Settings/presets saved, **no DSP** | Settings/presets saved, **no DSP** |
-| Crossfade (`0–12 s`) | Two-deck crossfade (disabled when repeat-one is active or fewer than 2 tracks) | Not implemented (UI reports `false`) | Not implemented (`false`) | Not implemented (`false`) | Not implemented (`false`) |
-| Gapless queue preloading | Dual-deck policy | Best-effort single-track loads (brief gap possible) | Same | Same | Same |
-| Lockscreen / media controls | Browser MediaSession | `audio_service` notification + lockscreen controls | `audio_service` lockscreen controls | Linux MPRIS media controls when session D-Bus is available | In-app controls (SMTC lockscreen integration not wired) |
+| Feature | Web SPA | Android (Flutter) | Linux (Flutter) | Windows (Flutter) |
+| --- | --- | --- | --- | --- |
+| 10-band EQ (`32 Hz` – `16 kHz`) + presets | Real Web Audio `BiquadFilter` DSP | Real native `android.media.audiofx.Equalizer` DSP **only if** your device audio HAL attaches an effect to MusicBox's session | Settings/presets saved, **no DSP** | Settings/presets saved, **no DSP** |
+| Crossfade (`0–12 s`) | Two-deck crossfade (disabled when repeat-one is active or fewer than 2 tracks) | Not implemented (UI reports `false`) | Not implemented (`false`) | Not implemented (`false`) |
+| Gapless queue preloading | Dual-deck policy | Best-effort single-track loads (brief gap possible) | Same | Same |
+| Lockscreen / media controls | Browser MediaSession | `audio_service` notification + lockscreen controls | Linux MPRIS media controls when session D-Bus is available | In-app controls (SMTC lockscreen integration not wired) |
 
 Why is the Android EQ switch sometimes disabled or shown as unavailable?
 On many phones and emulators the vendor audio HAL does not expose an `Equalizer` effect for third-party audio sessions. MusicBox only enables native EQ when Android confirms an effect actually attached to the real playback audio session (never a fake/global session `0`). You can still adjust and sync EQ presets across devices.
@@ -91,7 +91,6 @@ On many phones and emulators the vendor audio HAL does not expose an `Equalizer`
 ## 7. Background playback & lockscreen controls
 
 - **Android:** MusicBox runs an `audio_service` foreground service of type `mediaPlayback`. Playback continues when you press **Home**, switch apps or turn the screen off, with a playback notification (`MusicBox playback` channel) and lockscreen/media-button support (Play, Pause, Previous, Next). If your phone manufacturer aggressively kills background apps, exempt MusicBox from battery optimization in Android system settings.
-- **iOS:** configured with `UIBackgroundModes = audio` and `audio_service` for OS-managed background playback and Now Playing controls (requires building/running on macOS + Xcode; see `docs/release-checklist.md`).
 - **Linux desktop:** audio keeps playing while the window is unfocused or minimized and stops if you quit the app (no system daemon mode). MPRIS media controls work when D-Bus session bus is present.
 - **Windows desktop:** audio keeps playing while unfocused/minimized and stops on app exit.
 
@@ -113,3 +112,12 @@ On many phones and emulators the vendor audio HAL does not expose an `Equalizer`
 | Album cover missing | Cover art was not embedded or readable; scanner caches extracted art by content hash after a scan. |
 | EQ switch disabled on Android | Device HAL did not attach a native Equalizer effect to this audio session (expected on some devices/emulators). |
 | Desktop tokens not remembered after restart | No Secret Service keyring running on Linux — in-memory fallback keeps tokens only for the current app run (secure by design, no plaintext file write). |
+
+## 9. Downloading client apps (Android, Windows, Linux)
+
+1. Open **Скачать клиенты** (Downloads) in the left sidebar (`/downloads`). Administrators can also click **Редактировать ссылки** on that page.
+2. For each platform (Android, Windows, Linux) you get up to two download buttons, as configured by the server administrator:
+   - **Скачать с GitHub** — downloads a package from GitHub Releases (`github.com`) in a new tab;
+   - **Скачать локально** — downloads directly from the local MusicBox server (files placed in the server's `downloads/` directory) or from a local-network URL configured by the admin.
+3. Administrator configuration lives in **Панель управления → Клиенты и ссылки** (`/admin/downloads`): edit GitHub URLs, local URLs, default source, labels and hints per platform, plus the GitHub Releases page URL. Changes are stored in the PostgreSQL database and apply to all users immediately after saving.
+4. To host client packages locally without GitHub, put `.apk`, `.zip`, `.deb` or `.tar.gz` files into the `./downloads/` directory next to `docker-compose.yml` (bind-mounted read-only into the backend container at `/downloads`, env `MUSICBOX_DOWNLOADS_DIR=/downloads`) and set the local link to `/api/v1/client-downloads/files/<exact filename>`. Only plain package filenames are served (no subdirectories or path traversal).

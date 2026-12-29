@@ -7,7 +7,7 @@ The original design specification is in the root [`../../ARCHITECTURE.md`](../..
 ```
 +--------------------------------+       +--------------------------------+
 | Web SPA (React 18 + TS + Vite) |       | Flutter Client (Riverpod)      |
-| Dual-deck Web Audio engine     |       | Android / iOS / Win / Linux    |
+| Dual-deck Web Audio engine     |       | Android / Win / Linux          |
 | 10-band EQ, RG, crossfade      |       | just_audio / audio_service     |
 +---------------+---------------+       +---------------+---------------+
                 | Same-origin HTTPS/HTTP                | Configured MUSICBOX_API_BASE URL
@@ -198,7 +198,7 @@ Production stack (`docker-compose.yml`):
 
 | Capability | Web SPA (`web/src/player/`) | Flutter (`clients/flutter/`) |
 |---|---|---|
-| Playback transport | Dual `<audio>` deck (`AudioEngine`) — active element switches to incoming deck immediately on crossfade start | Platform `AudioBackend` adapter: `JustAudioBackend` (`just_audio` ExoPlayer/AVPlayer) + `audio_service` (`MusicBoxAudioHandler` explicit `play`/`pause`) on **Android/iOS**; `MediaKitAudioBackend` (`media_kit`/libmpv) on **Linux/Windows**. Background service/notification/lockscreen via `audio_service` on Android/iOS; Linux MPRIS D-Bus controls (`mediaControlsActive`), Windows SMTC not wired (`lockScreenControls: false`) |
+| Playback transport | Dual `<audio>` deck (`AudioEngine`) — active element switches to incoming deck immediately on crossfade start | Platform `AudioBackend` adapter: `JustAudioBackend` (`just_audio` ExoPlayer/AVPlayer) + `audio_service` (`MusicBoxAudioHandler` explicit `play`/`pause`) on **Android**; `MediaKitAudioBackend` (`media_kit`/libmpv) on **Linux/Windows**. Background service/notification/lockscreen via `audio_service` on Android; Linux MPRIS D-Bus controls (`mediaControlsActive`), Windows SMTC not wired (`lockScreenControls: false`) |
 | EQ (10-band) | Web Audio `BiquadFilterNode` peaking filters at `32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000` Hz; presets, enable/disable, local persistence | Native Android `android.media.audiofx.Equalizer` attached via method channel to the real non-zero `androidAudioSessionId` (UI enabled only when attach returns `true` -> `nativeActive`); other Flutter platforms persist settings/presets honestly (`nativeEq: false`, no fake DSP) |
 | ReplayGain | `replaygain.ts` (`off`/`track`/`album` modes, track gain fallback to album and vice versa, dB clamped to `[-24, +24]` mapped via amplitude law `10^(dB/20)` with `0.1..4.0` linear multiplier bounds, followed by `DynamicsCompressor` safety limiter in Web Audio graph; graceful fallback to 1x when Web Audio unavailable) | ReplayGain fields extracted into API metadata; Flutter player does not apply ReplayGain amplitude DSP (documented limitation, not claimed) |
 | Crossfade / Gapless | `crossfade.ts` policy (`0..12s`, disabled when repeat-one, queue <2 tracks, or end-of-queue repeat-off; manual `next()` crossfades immediately) using dual-deck `GainNode` linear ramps when Web Audio available | Explicitly `crossfade: false` and `gapless: false` in Flutter UI (`PlayerController.capabilities`) — app-level single-track loads only; never pretends DSP it doesn't run |

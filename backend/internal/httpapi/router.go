@@ -297,6 +297,10 @@ func (s *Server) NewRouter() http.Handler {
 			})
 		})
 
+		// Local client package downloads: public attachment download (Range-capable) from strict
+		// allowlisted files in DownloadsDir — direct browser <a href> works without Bearer header.
+		api.With(jsonTimeout(15*time.Minute)).Get("/client-downloads/files/{filename}", s.handleClientDownloadFile)
+
 		// Public covers: no auth, CORP cross-origin, HEAD supported, outside 60s JSON timeout.
 		api.With(jsonTimeout(30*time.Second)).Get("/covers/{name}", s.handleGetCover)
 		api.With(jsonTimeout(30*time.Second)).Head("/covers/{name}", s.handleGetCover)
@@ -355,6 +359,7 @@ func (s *Server) NewRouter() http.Handler {
 			authed.Get("/stats/top-tracks", s.handleTopTracks)
 			authed.Get("/stats/top-albums", s.handleTopAlbums)
 			authed.Get("/stats/top-artists", s.handleTopArtists)
+			authed.Get("/client-downloads", s.handleClientDownloadsGet)
 		})
 
 		// Admin routes: long synchronous scan timeout for trigger, 60s for everything else.
@@ -379,6 +384,7 @@ func (s *Server) NewRouter() http.Handler {
 			admin.Get("/stats", s.handleAdminDashboardStats)
 			admin.Get("/logs", s.handleAdminLogs)
 			admin.Get("/settings", s.handleAdminSettings)
+			admin.Put("/client-downloads", s.handleAdminClientDownloadsUpdate)
 
 			admin.Route("/library", func(lib chi.Router) {
 				lib.Get("/roots", s.handleListRoots)

@@ -207,38 +207,6 @@ jobs:
       - name: Build Windows release bundle
         run: flutter build windows --release
 
-  flutter-ios:
-    name: Flutter iOS release build (native macOS runner, no codesign)
-    # macos-latest currently maps to arm64 macos-26 whose hosted pool starves and
-    # cancels jobs after ~10 min in queue ("not acquired by Runner"). Use the Intel
-    # macos-26 pool (same macOS 26 / Xcode 26 image): --no-codesign cross-compiles
-    # the iOS arm64 binary fine and runners are acquired reliably.
-    runs-on: macos-26-intel
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: clients/flutter
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Dependencies
-        run: flutter pub get
-
-      - name: Ensure CocoaPods available
-        run: |
-          pod --version || sudo gem install cocoapods
-
-      - name: Build iOS release (no codesign)
-        run: flutter build ios --release --no-codesign
-
   compose-smoke:
     name: Clean Compose build, seed, smoke, backup & restore round-trip (Docker Engine)
     runs-on: ubuntu-latest

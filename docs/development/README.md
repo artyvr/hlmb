@@ -105,7 +105,7 @@ npm run build                   # tsc -b && vite build -> web/dist (production b
 
 ## 5. Flutter client development
 
-Flutter lives in `clients/flutter/` (Riverpod state, `flutter_secure_storage`, `web_socket_channel`, and `material_ui` official Material package from Flutter 3.50). Playback uses a platform-selected `AudioBackend` adapter (`lib/core/audio/`): `just_audio` + `audio_service` on Android/iOS and `media_kit` (libmpv) on Linux/Windows, because `just_audio` has no native Linux/Windows plugin.
+Flutter lives in `clients/flutter/` (Riverpod state, `flutter_secure_storage`, `web_socket_channel`, and `material_ui` official Material package from Flutter 3.50). Playback uses a platform-selected `AudioBackend` adapter (`lib/core/audio/`): `just_audio` + `audio_service` on Android and `media_kit` (libmpv) on Linux/Windows, because `just_audio` has no native Linux/Windows plugin.
 
 ```bash
 FLUTTER=/path/to/flutter/bin/flutter    # e.g. Flutter 3.50.4 stable
@@ -297,13 +297,12 @@ docker compose build --no-cache   # or docker compose up -d --build
 ### CI workflow (`.github/workflows/ci.yml`)
 Triggered on push to `main`/`master`, tags `v*`, pull requests, and manual `workflow_dispatch`.
 Jobs:
-- `backend`: Ubuntu + `postgres:16-alpine` service container (healthcheck `pg_isready`), `actions/setup-go@v5` from `backend/go.mod`, `ffmpeg` + `python3-yaml` installed, `go vet`, `go test -race -coverprofile=coverage.out ./...` with `MUSICBOX_TEST_DATABASE_URL`, `python3 scripts/verify-openapi.py`.
+- `backend`: Ubuntu + `postgres:16-alpine` service container (healthcheck `pg_isready`), `actions/setup-go@v7` from `backend/go.mod`, `ffmpeg` + `python3-yaml` installed, `go vet`, `scripts/go-test-ci.py` wrapper around `go test -race -count=1 -timeout=5m -coverprofile=coverage.out ./...` (with bounded `scripts/apt-ci.sh` package install) with `MUSICBOX_TEST_DATABASE_URL`, `python3 scripts/verify-openapi.py`.
 - `web`: Node 22 `npm ci` + typecheck + Vitest + build.
 - `flutter-analyze-test`: `subosito/flutter-action@v2` pinned to Flutter `3.50.4` stable (`FLUTTER_VERSION` env at workflow top), `flutter pub get`, `analyze`, `test`.
 - `flutter-android` (`ubuntu-latest`, Temurin JDK 21): `flutter build apk --release` (debug signing config currently in Gradle — store release signing setup is a release checklist item).
 - `flutter-linux` (`ubuntu-latest`): installs `clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libblkid-dev libmpv-dev libegl1-mesa-dev` and runs `flutter build linux --release`.
 - `flutter-windows` (`windows-latest`): `flutter build windows --release` (native Visual Studio toolchain — cannot be cross-compiled on Linux).
-- `flutter-ios` (`macos-latest`): `flutter build ios --release --no-codesign` (native Xcode toolchain, verifies AOT release compilation without requiring Apple signing certificates).
 - `compose-smoke` (`needs: [backend, web]`, real Docker Engine on `ubuntu-latest`): generates MP3 fixtures with FFmpeg, runs `./scripts/init-env.sh --port 18080`, `docker compose up -d --build`, adds `/music` root and scans via REST API, runs `scripts/smoke-stack.sh --require-library`, runs real `scripts/backup.sh` + `sha256sum -c` + `gzip -t` + `scripts/restore.sh --yes` + post-restore smoke test, and dumps logs + `docker compose down -v` in an `if: always()` step.
 
 Only after native CI jobs pass and the manual items in [`docs/release-checklist.md`](../release-checklist.md) are signed off should a release tag be published.

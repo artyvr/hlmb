@@ -27,6 +27,7 @@ func (s *Server) handleAdminSettings(w http.ResponseWriter, _ *http.Request) {
 		"scan_interval":             s.Config.ScanInterval.String(),
 		"music_path":                s.Config.MusicPath,
 		"cache_dir":                 s.Config.CacheDir,
+		"downloads_dir":             s.Config.DownloadsDir,
 		"trusted_proxy":             s.Config.TrustedProxy,
 		"cors_origins":              cors,
 		"stream_token_ttl":          s.Config.StreamTokenTTL.String(),

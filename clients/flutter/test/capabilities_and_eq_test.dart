@@ -21,15 +21,15 @@ void main() {
     });
 
     test(
-        'iOS: just_audio background + lockscreen via audio_service, EQ preferences-only, no crossfade',
+        'iOS/macOS platform override is unsupported and falls back to non-native capabilities',
         () {
-      final c = Capabilities.detect(platformOverride: 'ios');
-      expect(c.audioEngine, 'just_audio');
-      expect(c.backgroundPlayback, isTrue);
-      expect(c.lockScreenControls, isTrue);
-      expect(c.nativeEq, isFalse);
-      expect(c.appLevelCrossfade, isFalse);
-      expect(c.gapless, isFalse);
+      for (final unsupported in ['ios', 'macos']) {
+        final c = Capabilities.detect(platformOverride: unsupported);
+        expect(c.platform, 'web');
+        expect(c.nativeEq, isFalse);
+        expect(c.lockScreenControls, isFalse);
+        expect(c.appLevelCrossfade, isFalse);
+      }
     });
 
     test(
@@ -169,7 +169,7 @@ void main() {
     test(
         'Non-Android platforms persist EQ preferences and sync shape, never touch native channel, and do not fire onUserChange on remote apply',
         () async {
-      for (final platform in ['linux', 'windows', 'ios', 'web']) {
+      for (final platform in ['linux', 'windows', 'web']) {
         final eq = EqController(
           capabilities: Capabilities.detect(platformOverride: platform),
           channel: const MethodChannel(channelName),

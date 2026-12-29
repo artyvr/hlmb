@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'audio_backend.dart';
 
-/// `just_audio` adapter used on Android, iOS, and web.
+/// `just_audio` adapter used on Android and web.
 class JustAudioBackend implements AudioBackend {
   JustAudioBackend({AudioPlayer? player}) : _player = player ?? AudioPlayer();
 

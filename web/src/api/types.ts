@@ -253,3 +253,27 @@ export interface AdminLogEntry {
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
+
+export type ClientPlatformId = 'android' | 'windows' | 'linux';
+export type DownloadSource = 'github' | 'local';
+
+export interface ClientDownloadPlatformLinks {
+  platform: ClientPlatformId;
+  title: string;
+  version_label: string;
+  github_url: string;
+  local_url: string;
+  primary_source: DownloadSource;
+  hint: string;
+}
+
+export interface ClientDownloadsConfig {
+  github_releases_url: string;
+  platforms: ClientDownloadPlatformLinks[];
+  updated_at: string | null;
+}
+
+export interface ClientDownloadsUpdateRequest {
+  github_releases_url: string;
+  platforms: ClientDownloadPlatformLinks[];
+}

@@ -77,13 +77,18 @@ func TestMigrationsFullUpDownUpRoundTrip(t *testing.T) {
 	}
 	var version int
 	var dirty bool
-	if err := database.Pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err != nil || version != 3 || dirty {
-		t.Fatalf("after up: version=%d dirty=%v err=%v (want version=3 dirty=false)", version, dirty, err)
+	if err := database.Pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err != nil || version != 4 || dirty {
+		t.Fatalf("after up: version=%d dirty=%v err=%v (want version=4 dirty=false)", version, dirty, err)
+	}
+
+	var settingsReg *string
+	if err := database.Pool.QueryRow(ctx, `SELECT to_regclass('public.server_settings')::text`).Scan(&settingsReg); err != nil || settingsReg == nil {
+		t.Fatalf("server_settings table missing after initial up (000004): reg=%v err=%v", settingsReg, err)
 	}
 
 	m := newTestMigrator(t, database)
-	if err := m.Steps(-3); err != nil {
-		t.Fatalf("migrate steps -3: %v", err)
+	if err := m.Steps(-4); err != nil {
+		t.Fatalf("migrate steps -4: %v", err)
 	}
 	_, _, verErr := m.Version()
 	if !errors.Is(verErr, migrate.ErrNilVersion) {

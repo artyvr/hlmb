@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Веб-интерфейс: страница «Скачать клиенты» (`/downloads`, пункт в боковом меню у всех авторизованных пользователей) с кнопками скачивания клиентов Android, Windows и Linux по ссылкам **с GitHub** и **локально** (с сервера или из LAN).
+- Админ-панель: вкладка **«Клиенты и ссылки»** (`/admin/downloads`) для редактирования ссылок на скачивание клиентов (URL с GitHub, локальные URL/относительные пути, источник по умолчанию, название, подпись версии, подсказку и ссылку на страницу релизов GitHub), кнопки сброса к стандартным ссылкам и отмены изменений. Валидация на бэкенде и во фронтенде (только `http(s)://` или относительный путь от одиночного `/`, без `//` и схем `javascript:`).
+- Backend: миграция `000004` — таблица `server_settings` (`key`, `value JSONB`, `updated_at`) для серверных настроек, изменяемых администратором в рантайме (хранятся в PostgreSQL). Новые эндпоинты (описаны в OpenAPI, 78 маршрутов): `GET /api/v1/client-downloads` (любой авторизованный пользователь), `PUT /api/v1/admin/client-downloads` (только администратор), публичная раздача локальных пакетов `GET /api/v1/client-downloads/files/{filename}` с поддержкой `Range`, `Content-Disposition: attachment` и строгой проверкой имени файла (расширения `.apk`, `.aab`, `.zip`, `.tar.gz`, `.deb`, защита от path traversal) из каталога `MUSICBOX_DOWNLOADS_DIR`. В `docker-compose.yml` и `docker-compose.hub.yml` добавлено монтирование `${MUSICBOX_DOWNLOADS_PATH:-./downloads}:/downloads:ro`.
+
+### Removed
+- **Полностью удалена поддержка iOS и macOS-клиентов**: остаются только **Android, Linux и Windows**. Удалён каталог `clients/flutter/ios/`, ветки платформы `ios` в матрице возможностей (`Capabilities`) и плеере (`PlayerController`) Flutter, записи iOS в `.metadata`, `analysis_options.yaml` и `.gitignore`; джоба `flutter-ios` на раннере macOS удалена из `ci.yml` (как и конфиг `.github/actionlint.yaml` для метки `macos-26-intel`), удалены пункты про iOS в шаблоне баг-репорта и `scripts/generate-release-notes.py`, а также цели iOS/macOS в документации и `Makefile`.
+
 ### Fixed (CI workflows)
 
 - В `docker-hub.yml` и `release-clients.yml` у шагов расчёта метаданных в job `prepare` отсутствовал `id: meta`, из-за чего все `outputs` джобы `prepare` были пустыми: Docker Hub собирал невалидные теги `/musicbox:backend-` / `/musicbox:web-` (`invalid reference format`), а релизный пайплайн клиентов получал пустую версию и пустой `release_tag`. Добавлен `id: meta`, проверены все ссылки `steps.*.outputs` и `needs.*.outputs` во всех workflow; для Docker Hub добавлена ранняя понятная ошибка при отсутствии обоих значений `DOCKERHUB_NAMESPACE` и `DOCKERHUB_USERNAME` (namespace по-прежнему по умолчанию берётся из секрета `DOCKERHUB_USERNAME`).

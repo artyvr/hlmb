@@ -285,6 +285,184 @@ components:
         updated_at:
           type: string
           format: date-time
+    ClientDownloadPlatformLinks:
+      type: object
+      additionalProperties: false
+      required:
+        - platform
+        - title
+        - version_label
+        - github_url
+        - local_url
+        - primary_source
+        - hint
+      properties:
+        platform:
+          type: string
+          enum:
+            - android
+            - windows
+            - linux
+          description: Client platform identifier
+        title:
+          type: string
+          maxLength: 80
+          description: Display title shown on the downloads page
+        version_label:
+          type: string
+          maxLength: 80
+          description: Optional version label shown next to the client title
+        github_url:
+          type: string
+          maxLength: 2048
+          description: GitHub download URL (http/https). May be empty only when local_url
+            is set.
+        local_url:
+          type: string
+          maxLength: 2048
+          description: 'Local/self-hosted URL: server-relative path starting with / or
+            an http(s) LAN URL. May be empty only when github_url is set.'
+        primary_source:
+          type: string
+          enum:
+            - github
+            - local
+          description: Preferred primary download source
+        hint:
+          type: string
+          maxLength: 300
+          description: Optional package description hint for users
+    ClientDownloadsConfig:
+      type: object
+      additionalProperties: false
+      required:
+        - github_releases_url
+        - platforms
+        - updated_at
+      properties:
+        github_releases_url:
+          type: string
+          maxLength: 2048
+          description: Link to the GitHub Releases page (http/https or empty)
+        platforms:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - platform
+              - title
+              - version_label
+              - github_url
+              - local_url
+              - primary_source
+              - hint
+            properties:
+              platform:
+                type: string
+                enum:
+                  - android
+                  - windows
+                  - linux
+                description: Client platform identifier
+              title:
+                type: string
+                maxLength: 80
+                description: Display title shown on the downloads page
+              version_label:
+                type: string
+                maxLength: 80
+                description: Optional version label shown next to the client title
+              github_url:
+                type: string
+                maxLength: 2048
+                description: GitHub download URL (http/https). May be empty only when
+                  local_url is set.
+              local_url:
+                type: string
+                maxLength: 2048
+                description: 'Local/self-hosted URL: server-relative path starting with
+                  / or an http(s) LAN URL. May be empty only when github_url is set.'
+              primary_source:
+                type: string
+                enum:
+                  - github
+                  - local
+                description: Preferred primary download source
+              hint:
+                type: string
+                maxLength: 300
+                description: Optional package description hint for users
+          description: Exactly three platforms in order android, windows, linux
+        updated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Last update time (null when built-in defaults are active)
+    ClientDownloadsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - github_releases_url
+        - platforms
+      properties:
+        github_releases_url:
+          type: string
+          maxLength: 2048
+        platforms:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - platform
+              - title
+              - version_label
+              - github_url
+              - local_url
+              - primary_source
+              - hint
+            properties:
+              platform:
+                type: string
+                enum:
+                  - android
+                  - windows
+                  - linux
+                description: Client platform identifier
+              title:
+                type: string
+                maxLength: 80
+                description: Display title shown on the downloads page
+              version_label:
+                type: string
+                maxLength: 80
+                description: Optional version label shown next to the client title
+              github_url:
+                type: string
+                maxLength: 2048
+                description: GitHub download URL (http/https). May be empty only when
+                  local_url is set.
+              local_url:
+                type: string
+                maxLength: 2048
+                description: 'Local/self-hosted URL: server-relative path starting with
+                  / or an http(s) LAN URL. May be empty only when github_url is set.'
+              primary_source:
+                type: string
+                enum:
+                  - github
+                  - local
+                description: Preferred primary download source
+              hint:
+                type: string
+                maxLength: 300
+                description: Optional package description hint for users
   responses:
     Unauthorized:
       description: Missing or invalid credentials
@@ -2404,3 +2582,105 @@ paths:
           $ref: '#/components/responses/NotFound'
       security:
       - bearerAuth: []
+  /admin/client-downloads:
+    put:
+      tags:
+        - admin
+      summary: Update client download links (admin only)
+      description: Replaces client download links configuration (GitHub URLs, local
+        URLs, primary source per platform, GitHub releases URL). Persisted in PostgreSQL
+        server_settings.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientDownloadsUpdateRequest'
+      responses:
+        '200':
+          description: Client download links configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientDownloadsConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /client-downloads:
+    get:
+      tags:
+        - users
+      summary: Get client download links (GitHub and local URLs) for all platforms
+      description: Returns administrator-configured download links for Android, Windows
+        and Linux clients. Available to any authenticated user.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Client download links configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientDownloadsConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /client-downloads/files/{filename}:
+    get:
+      tags:
+        - users
+      summary: Download a local client package file stored on the server
+      description: Serves client package files (.apk, .aab, .zip, .tar.gz, .deb) placed
+        in the server downloads directory (MUSICBOX_DOWNLOADS_DIR, default /downloads
+        in Compose). Public so browser links work directly; supports Range and attachment
+        Content-Disposition.
+      security: []
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          description: Plain package filename (letters, digits, dot, underscore, hyphen;
+            must end with a package extension; no path separators)
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$
+            example: musicbox-1.0.0-android-universal.apk
+      responses:
+        '200':
+          description: Package file binary content
+          headers:
+            Content-Disposition:
+              description: attachment; filename=...
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content (HTTP Range request)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Package file not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

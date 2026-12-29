@@ -1,5 +1,0 @@
-# Additional GitHub-hosted runner labels not yet known to older actionlint releases.
-# Verified in .github/workflows/ci.yml (flutter-ios) against GitHub-hosted runners.
-self-hosted-runner:
-  labels:
-    - macos-26-intel

@@ -20,7 +20,7 @@ import '../core/models.dart';
 
 /// Queue, shuffle/repeat, seek, original-first streaming with one-time transcode
 /// fallback, play history, server-synced settings, background/notification
-/// controls (`audio_service` on Android/iOS) and MPRIS desktop controls (Linux).
+/// controls (`audio_service` on Android) and MPRIS desktop controls (Linux).
 ///
 /// Playback is driven through a narrow [AudioBackend] interface so unit and
 /// widget tests can run completely headless with an in-memory fake player.
@@ -46,11 +46,8 @@ class PlayerController extends ChangeNotifier {
         _random = random ?? Random(),
         _desktopControls = desktopControls,
         _enableAudioService = enableAudioService ??
-            ((capabilities?.platform ?? Capabilities.detect().platform) ==
-                        'android' ||
-                    (capabilities?.platform ??
-                            Capabilities.detect().platform) ==
-                        'ios') &&
+            (capabilities?.platform ?? Capabilities.detect().platform) ==
+                    'android' &&
                 audioBackend == null &&
                 player == null,
         _enableDesktopMediaControls = enableDesktopMediaControls ??
@@ -152,7 +149,7 @@ class PlayerController extends ChangeNotifier {
 
   /// Whether an OS-level media control integration is actually active.
   bool get mediaControlsActive {
-    if (capabilities.platform == 'android' || capabilities.platform == 'ios') {
+    if (capabilities.platform == 'android') {
       return _handler != null;
     }
     return _desktopControlsStarted;
@@ -225,9 +222,7 @@ class PlayerController extends ChangeNotifier {
       unawaited(resetForSessionEnd());
     }));
 
-    if (_enableAudioService &&
-        (capabilities.platform == 'android' ||
-            capabilities.platform == 'ios')) {
+    if (_enableAudioService && capabilities.platform == 'android') {
       try {
         MusicBoxAudioHandler builder() => MusicBoxAudioHandler(this);
         _handler = await (_audioServiceInitializer != null
@@ -237,7 +232,8 @@ class PlayerController extends ChangeNotifier {
                     config: const AudioServiceConfig(
                       androidNotificationChannelId:
                           'com.musicbox.channel.audio',
-                      androidNotificationChannelName: 'Воспроизведение MusicBox',
+                      androidNotificationChannelName:
+                          'Воспроизведение MusicBox',
                       androidNotificationOngoing: true,
                       androidStopForegroundOnPause: true,
                     ),
@@ -475,7 +471,8 @@ class PlayerController extends ChangeNotifier {
             useFallbackTranscode: true, initialPosition: initialPosition);
         return;
       }
-      _error = 'Не удалось воспроизвести ${track.displayTitle()} (${_sanitizeError(e)})';
+      _error =
+          'Не удалось воспроизвести ${track.displayTitle()} (${_sanitizeError(e)})';
       _playing = false;
       _buffering = false;
       _publishMediaState();

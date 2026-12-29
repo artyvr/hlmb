@@ -332,13 +332,13 @@ After images are built (or pre-pulled/pulled from a local registry), MusicBox ne
 - Web bundle loads JS/CSS/fonts/icons only from its own origin — there are no Google Fonts, CDNs, external cover-art APIs, telemetry beacons, or external auth providers in the SPA or API.
 - Music metadata comes from local file tags (`tag`) and local `ffprobe`/`ffmpeg`; lyrics are embedded/LRC/manual database content.
 - `ffmpeg` binary is baked into the backend image (`apk add ffmpeg`), so transcoding is 100% offline.
-- Native Flutter / mobile browser clients can connect directly to `http://192.168.x.x:<port>` on the LAN. Note that iOS App Transport Security (ATS) blocks cleartext HTTP by default for production iOS apps unless ATS exceptions are configured; iOS production deployments should use HTTPS. Android cleartext HTTP to LAN IPs may also require `usesCleartextTraffic` permission/configuration in native builds (browser web access from an HTTP page on the same origin never mixes HTTP with HTTPS — MusicBox always uses same-origin relative `/api/v1` URLs so an HTTPS page never calls an HTTP API URL).
+- Native Flutter / mobile browser clients can connect directly to `http://192.168.x.x:<port>` on the LAN. Android cleartext HTTP to LAN IPs may also require `usesCleartextTraffic` permission/configuration in native builds (browser web access from an HTTP page on the same origin never mixes HTTP with HTTPS — MusicBox always uses same-origin relative `/api/v1` URLs so an HTTPS page never calls an HTTP API URL).
 
 ---
 
 ## 7. Environment variable reference
 
-Compose sets container networking paths (`MUSICBOX_HTTP_ADDR=:8080`, `MUSICBOX_DB_HOST=postgres`, `MUSICBOX_DB_PORT=5432`, `MUSICBOX_MUSIC_PATH=/music` inside container, `MUSICBOX_CACHE_DIR=/app/cache`, `MUSICBOX_TRUST_PROXY=true`) automatically. The `.env` variable `MUSICBOX_MUSIC_PATH` is the **host** directory that Compose bind-mounts to `/music`.
+Compose sets container networking paths (`MUSICBOX_HTTP_ADDR=:8080`, `MUSICBOX_DB_HOST=postgres`, `MUSICBOX_DB_PORT=5432`, `MUSICBOX_MUSIC_PATH=/music` inside container, `MUSICBOX_CACHE_DIR=/app/cache`, `MUSICBOX_TRUST_PROXY=true`) automatically. The `.env` variable `MUSICBOX_MUSIC_PATH` is the **host** directory that Compose bind-mounts to `/music`. Local client packages are served from `/downloads` inside the container (`MUSICBOX_DOWNLOADS_DIR=/downloads`), bind-mounted read-only from host `./downloads` by default (override host path with `MUSICBOX_DOWNLOADS_PATH`) — drop `.apk`/`.zip`/`.deb`/`.tar.gz` files there and point local download links in **Admin → Клиенты и ссылки** to `/api/v1/client-downloads/files/<filename>`.
 
 Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). All backend vars are validated by `config.Load()`/`Validate()` at startup — invalid or placeholder secrets fail fast with a clear startup error.
 
@@ -384,7 +384,7 @@ Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). Al
 | `MUSICBOX_BACKUP_DIR` | `./backups` | Host directory | `scripts/backup.sh` default output directory | No |
 | `MUSICBOX_BACKUP_RETENTION_DAYS` | `30` | Non-negative int (`0` = keep all) | Days of old `musicbox-*.sql.gz` backups pruned after a verified backup | No |
 
-Compose-only / internal container values set by `docker-compose.yml` (do not override to host paths): `MUSICBOX_HTTP_ADDR`, `MUSICBOX_DB_HOST`, `MUSICBOX_DB_PORT`, `MUSICBOX_CACHE_DIR`, `MUSICBOX_TRUST_PROXY`.
+Compose-only / internal container values set by `docker-compose.yml` (do not override to host paths): `MUSICBOX_HTTP_ADDR`, `MUSICBOX_DB_HOST`, `MUSICBOX_DB_PORT`, `MUSICBOX_CACHE_DIR`, `MUSICBOX_DOWNLOADS_DIR`, `MUSICBOX_TRUST_PROXY`.
 
 ---
 

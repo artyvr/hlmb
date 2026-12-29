@@ -16,7 +16,6 @@ body:
         - Web player / admin UI
         - Flutter Android
         - Flutter Linux / Windows desktop
-        - Flutter iOS
         - Docker Compose / Nginx / backup-restore
         - GitHub Actions / release packaging
     validations:

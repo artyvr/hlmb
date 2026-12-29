@@ -9,6 +9,7 @@ const mainLinks: Array<{ to: string; label: string; icon: IconName; end?: boolea
   { to: '/', label: 'Главная', icon: 'home', end: true },
   { to: '/search', label: 'Поиск', icon: 'search' },
   { to: '/library', label: 'Медиатека', icon: 'library' },
+  { to: '/downloads', label: 'Скачать клиенты', icon: 'download' },
 ];
 const collectionLinks: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/playlists', label: 'Плейлисты', icon: 'listMusic' },

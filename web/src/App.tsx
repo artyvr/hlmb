@@ -11,6 +11,7 @@ import { Sidebar } from './components/Sidebar';
 import { PlayerProvider } from './player/PlayerContext';
 import { AlbumDetailPage } from './pages/AlbumDetailPage';
 import { ArtistDetailPage } from './pages/ArtistDetailPage';
+import { DownloadsPage } from './pages/DownloadsPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
@@ -21,6 +22,7 @@ import { PlaylistsPage } from './pages/PlaylistsPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { SearchPage } from './pages/SearchPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminDownloadsPage } from './pages/admin/AdminDownloadsPage';
 import { AdminLibraryPage } from './pages/admin/AdminLibraryPage';
 import { AdminLogsPage } from './pages/admin/AdminLogsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
@@ -79,10 +81,12 @@ function Shell() {
                 <Route path="/favorites" element={<FavoritesPage />} />
                 <Route path="/history" element={<HistoryPage />} />
                 <Route path="/profile" element={<ProfileSettingsPage onOpenEQ={() => openFullscreen('eq')} />} />
+                <Route path="/downloads" element={<DownloadsPage />} />
                 <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
                   <Route index element={<AdminDashboardPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="library" element={<AdminLibraryPage />} />
+                  <Route path="downloads" element={<AdminDownloadsPage />} />
                   <Route path="logs" element={<AdminLogsPage />} />
                   <Route path="settings" element={<AdminSettingsPage />} />
                 </Route>

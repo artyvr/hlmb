@@ -9,6 +9,7 @@ import { RequireAdmin } from '../../auth/RequireAdmin';
 import { AdminLayout } from '../../components/AdminLayout';
 import { testUser } from '../../test/fixtures';
 import { AdminDashboardPage } from './AdminDashboardPage';
+import { AdminDownloadsPage } from './AdminDownloadsPage';
 import { AdminLibraryPage } from './AdminLibraryPage';
 import { AdminLogsPage } from './AdminLogsPage';
 import { AdminSettingsPage } from './AdminSettingsPage';
@@ -43,6 +44,7 @@ function renderAdmin(initial = '/admin', me: User = adminUser) {
             <Route index element={<AdminDashboardPage />} />
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="library" element={<AdminLibraryPage />} />
+            <Route path="downloads" element={<AdminDownloadsPage />} />
             <Route path="logs" element={<AdminLogsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
           </Route>

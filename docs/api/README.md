@@ -1,6 +1,6 @@
 # MusicBox HTTP & WebSocket API (v1)
 
-OpenAPI 3.1 specification: [`openapi.yaml`](openapi.yaml) (checked against the live chi router — all 75 route/method pairs match, including `HEAD` and infra probes).
+OpenAPI 3.1 specification: [`openapi.yaml`](openapi.yaml) (checked against the live chi router — all 78 route/method pairs match, including `HEAD` and infra probes).
 
 Verify spec integrity and router parity from the repository root:
 
@@ -201,3 +201,10 @@ curl -fsS -X POST -H "Authorization: Bearer $TOK" \
   http://localhost/api/v1/tracks/<track-uuid>/stream-token
 curl -fsS "http://localhost/api/v1/stream/<track-uuid>?token=<token>&quality=low" -o preview.mp3
 ```
+
+### Client download links & local package downloads
+
+- `GET /client-downloads` (`bearerAuth`) — returns `{ github_releases_url, platforms, updated_at }` for `android`, `windows` and `linux` (defaults until admin saves custom links).
+- `PUT /admin/client-downloads` (`bearerAuth`, admin role) — replaces and validates links (`github_url`, `local_url` — http(s) or single-`/` relative path, `primary_source`, `title`, `version_label`, `hint`) plus `github_releases_url`; persisted in PostgreSQL `server_settings`.
+- `GET /client-downloads/files/{filename}` (`security: []`, public) — streams a package file from `MUSICBOX_DOWNLOADS_DIR` with `Content-Disposition: attachment` and `Range` support (filename allowlist + extension check).
+

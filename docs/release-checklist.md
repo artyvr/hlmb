@@ -15,8 +15,7 @@ This document records what was **actually built and executed**, the exact number
 | Flutter Android debug + release APKs | **Built & verified locally** | Debug APK installed on Android 14 KVM emulator; release per-ABI APKs (`armeabi-v7a`, `arm64-v8a`, `x86_64`) built with final client code |
 | Flutter Linux release bundle | **Built & tested locally** | `flutter build linux --release` -> `build/linux/x64/release/bundle/musicbox`; real libmpv decode smoke |
 | Flutter Windows release `.exe` bundle | **Config done; binary NOT built on Linux** | Flutter requires Windows + Visual Studio 2022/MSVC; cannot cross-compile Windows desktop from Linux. CI job on `windows-latest` (`flutter build windows --release`) is configured in `.github/workflows/ci.yml`. **Must run on `windows-latest` CI before shipping Windows binary.** |
-| Flutter iOS `.app` / archive | **Config done; binary NOT built on Linux** | Apple/Flutter requires macOS + Xcode (and CocoaPods for plugins); impossible on Linux. CI job on `macos-latest` (`flutter build ios --release --no-codesign`) is configured. **Must run on macOS CI and be tested on a physical iPhone before claiming iOS release readiness.** |
-| Physical phone tests (real iPhone / physical Android handset) | **Emulator verified; physical iOS not possible here** | Android verified on Google APIs x86_64 API 34 KVM emulator. Physical handset checks (real Bluetooth headset buttons, OEM battery-killer behavior, acoustic output) remain for release engineer devices. |
+| Physical phone tests (physical Android handset) | **Emulator verified** | Android verified on Google APIs x86_64 API 34 KVM emulator. Physical Android handset checks (real Bluetooth headset buttons, OEM battery-killer behavior, acoustic output) remain for release engineer devices. iOS/macOS support is not part of this project. |
 
 ## 2. Automated test & static verification gates (final run)
 
@@ -149,7 +148,6 @@ Jobs in `ci.yml`:
 - Android: `flutter build apk --release --split-per-abi` (unsigned unless `key.properties` provided — CI verifies unsigned build succeeds cleanly without debug-key signing).
 - Linux: `flutter build linux --release` on Ubuntu runner with required GTK/clang/ninja/libsecret packages.
 - **Windows (`windows-latest`):** `flutter build windows --release` — **run this in CI and download the Release artifact; test launch + playback on a Windows 10/11 machine.**
-- **macOS (`macos-latest`):** `flutter build ios --release --no-codesign` (plus iOS simulator smoke if desired) — **run this in CI and open the Xcode project / `xcarchive` to validate signing with your Apple Developer Team.**
 - Stack E2E job on Docker Engine: build Compose images, seed library, run `smoke-stack.sh`, backup & restore round-trip.
 
 ## 7. Android release signing (for Play Store / distribution)
@@ -191,12 +189,12 @@ git tag -a v1.0.0 -m "MusicBox v1.0.0"
 # git push origin v1.0.0
 ```
 
-Verify CI on the tagged commit (`windows-latest` and `macos-latest` jobs green) **before** publishing GitHub Release assets.
+Verify CI on the tagged commit (`windows-latest` and `ubuntu-latest` jobs green) **before** publishing GitHub Release assets.
 
 ## 9. Final pre-publish manual checklist (release engineer)
 
 - [ ] All local gates in Section 2 re-run clean on the release commit (with `MUSICBOX_TEST_DATABASE_URL` pointing to a **dedicated disposable DB** — never production DB).
-- [ ] `windows-latest` and `macos-latest` CI jobs green; Windows bundle and iOS build artifacts downloaded and smoke-launched on their native OSes.
+- [ ] `windows-latest` CI job green; Windows zip artifact downloaded and smoke-launched on Windows (Android APK and Linux `.deb`/`.tar.gz` verified on their respective targets).
 - [ ] Android release AAB/APK signed with upload keystore (`apksigner verify` passes, keystore backed up offline, passwords not in VCS).
 - [ ] Physical Android handset and physical iPhone tested: login over LAN HTTPS/HTTP, playback/seek, lockscreen & headset buttons, Home background playback for >=5 minutes (not just 8 s), EQ capability UI matches hardware, logout revokes stream token and WS.
 - [ ] Fresh-server install from `git clone` tested with only Docker installed: `init-env.sh` -> `docker compose up -d --build` -> `/music` root + scan -> `smoke-stack.sh --require-library` -> `backup.sh` -> test `restore.sh` onto a staging copy.

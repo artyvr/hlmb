@@ -2,7 +2,7 @@
 ///
 /// `PlayerController` owns queue, shuffle order, repeat modes, history, lyrics
 /// position and EQ orchestration on top of this interface, while engine-specific
-/// details (`just_audio` on Android/iOS/web, `media_kit` on Linux/Windows) stay
+/// details (`just_audio` on Android/web, `media_kit` on Linux/Windows) stay
 /// inside adapters. Unit/widget tests inject an in-memory fake implementation
 /// and never touch native mpv, ExoPlayer, AVPlayer, or platform channels.
 abstract class AudioBackend {

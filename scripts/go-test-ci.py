@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 FAIL_RE = re.compile(r"^\s*--- FAIL: (\S+) \(([0-9.]+)s\)")
@@ -93,7 +94,8 @@ def main() -> int:
     if not args:
         args = ["go", "test", "-race", "-count=1", "-timeout=5m", "./..."]
 
-    log_path = Path(os.environ.get("GO_TEST_CI_LOG", "go-test-output.log"))
+    default_log = str(Path(tempfile.gettempdir()) / "musicbox-go-test-ci-output.log")
+    log_path = Path(os.environ.get("GO_TEST_CI_LOG", default_log))
     return _run_streaming(args, log_path)
 
 

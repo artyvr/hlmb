@@ -128,13 +128,11 @@ grep MUSICBOX_ADMIN_PASSWORD .env
 ### Server compose file
 - `docker-compose.hub.yml` — ready-to-run Compose file that pulls `backend-{version}` / `web-{version}` images from Docker Hub when `MUSICBOX_VERSION={version}` is set in `.env`.
 
-### Checksums & iOS
+### Checksums
 Verify downloads against `SHA256SUMS.txt`:
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
-
-*iOS note:* iOS builds (`--no-codesign`) are verified in `ci.yml` on `macos-latest`; installable iOS packages require Apple Developer signing/provisioning in Xcode and are intentionally not distributed as unsigned raw binaries.
 """
     )
 

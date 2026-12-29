@@ -38,6 +38,7 @@ type Config struct {
 	ScanInterval      time.Duration
 	MusicPath         string
 	CacheDir          string
+	DownloadsDir      string
 	LogDir            string
 	TrustedProxy      bool
 	CORSOrigins       []string
@@ -80,6 +81,7 @@ func Load() (Config, error) {
 		ScanInterval:      15 * time.Minute,
 		MusicPath:         getEnv("MUSICBOX_MUSIC_PATH", "/music"),
 		CacheDir:          getEnv("MUSICBOX_CACHE_DIR", "./cache"),
+		DownloadsDir:      getEnv("MUSICBOX_DOWNLOADS_DIR", "./downloads"),
 		LogDir:            getEnv("MUSICBOX_LOG_DIR", ""),
 		TrustedProxy:      getBool("MUSICBOX_TRUST_PROXY", false),
 		CORSOrigins:       splitList(getEnv("MUSICBOX_CORS_ORIGINS", "")),
@@ -160,6 +162,9 @@ func Load() (Config, error) {
 // It is used for programmatically constructed Config structs that bypass Load().
 // Fields where 0 has an explicit meaning (cache limits, retention days) are left unchanged.
 func (c Config) WithDefaults() Config {
+	if c.DownloadsDir == "" {
+		c.DownloadsDir = "./downloads"
+	}
 	if c.StreamTokenSecret == "" {
 		c.StreamTokenSecret = c.JWTSecret
 	}

@@ -128,4 +128,4 @@ release-check:
 	@if command -v $(SHELLCHECK) >/dev/null 2>&1; then $(SHELLCHECK) scripts/*.sh deploy/docker/musicbox-resolver.sh; else echo "NOTE: shellcheck not installed — skipped shellcheck lint"; fi
 	@echo "== Flutter analyze & unit tests (when flutter available) =="
 	@if command -v $(FLUTTER) >/dev/null 2>&1; then cd $(FLUTTER_DIR) && $(FLUTTER) analyze && $(FLUTTER) test; else echo "NOTE: flutter not found — skipped flutter checks (CI runs them on native runners)"; fi
-	@echo "release-check: PASSED local gates. Native iOS/Windows/Android release builds are verified in CI (.github/workflows/ci.yml)."
+	@echo "release-check: PASSED local gates. Native Android, Linux and Windows release builds are verified in CI (.github/workflows/ci.yml)."

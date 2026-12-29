@@ -159,7 +159,7 @@ func truncateAll(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_, err := pool.Exec(ctx, `
-		TRUNCATE users, user_sessions, auth_login_attempts,
+		TRUNCATE users, user_sessions, auth_login_attempts, server_settings,
 		         scan_errors, scan_runs, playlist_tracks, playlists, favorites, play_history, lyrics,
 		         track_artists, tracks, albums, artists, library_roots
 		RESTART IDENTITY CASCADE

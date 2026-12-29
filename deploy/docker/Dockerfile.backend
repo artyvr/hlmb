@@ -38,8 +38,8 @@ LABEL org.opencontainers.image.title="MusicBox Backend" \
 RUN apk add --no-cache ca-certificates ffmpeg tzdata \
     && addgroup -S -g 10001 app \
     && adduser -S -D -u 10001 -G app -h /app app \
-    && mkdir -p /app/cache /app/logs \
-    && chown -R 10001:10001 /app
+    && mkdir -p /app/cache /app/logs /downloads \
+    && chown -R 10001:10001 /app /downloads
 
 WORKDIR /app
 COPY --from=builder --chown=10001:10001 /out/musicbox /app/musicbox
