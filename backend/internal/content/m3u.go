@@ -76,23 +76,28 @@ func (s *Store) ImportM3U(ctx context.Context, playlistID, ownerID uuid.UUID, bo
 		return 0, ErrForbidden
 	}
 
-	added := 0
-	for _, tid := range ids {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tracks WHERE id=$1 AND scan_status='active')`, tid).Scan(&exists); err != nil {
-			return 0, err
-		}
-		if !exists {
-			continue
-		}
-		_, err := tx.Exec(ctx, `
+	// Single batched INSERT...SELECT instead of 2N round trips + per-row MAX(position) rescans.
+	// WITH ORDINALITY preserves ParseM3U's deduplicated input order for active tracks;
+	// positions are contiguous integers starting from max(position)+1 inside the locked tx.
+	var added int
+	if err := tx.QueryRow(ctx, `
+		WITH base AS (
+			SELECT COALESCE(MAX(position) + 1, 1) AS next_pos
+			FROM playlist_tracks
+			WHERE playlist_id = $1
+		), ordered AS (
+			SELECT t.id AS track_id, row_number() OVER (ORDER BY u.ord) AS rn
+			FROM unnest($2::uuid[]) WITH ORDINALITY AS u(track_id, ord)
+			JOIN tracks t ON t.id = u.track_id AND t.scan_status = 'active'
+		), ins AS (
 			INSERT INTO playlist_tracks (playlist_id, position, track_id, added_by)
-			VALUES ($1, COALESCE((SELECT max(position)+1 FROM playlist_tracks WHERE playlist_id=$1), 1), $2, $3)
-		`, playlistID, tid, ownerID)
-		if err != nil {
-			return 0, err
-		}
-		added++
+			SELECT $1, base.next_pos + ordered.rn - 1, ordered.track_id, $3
+			FROM ordered, base
+			RETURNING playlist_id
+		)
+		SELECT count(*) FROM ins
+	`, playlistID, ids, ownerID).Scan(&added); err != nil {
+		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE playlists SET updated_at=now() WHERE id=$1`, playlistID); err != nil {
 		return 0, err

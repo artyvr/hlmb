@@ -308,3 +308,36 @@ func BenchmarkOptImportM3U(b *testing.B) {
 	b.StopTimer()
 	b.ReportMetric(float64(tr.count.Load())/float64(b.N), "queries/op")
 }
+
+// BenchmarkOptSearchSequentialRef runs the exact 3 store calls sequentially for A/B comparison.
+func BenchmarkOptSearchSequentialRef(b *testing.B) {
+	pool, tr := openOptBenchPool(b)
+	seedOptBenchLibrary(b, pool, 100000)
+	cs := catalog.New(pool)
+	ctx := context.Background()
+	queries := []string{"Midnight Blue", "Midnight", "Neon Blu", "Ночь Тишина", "Abbey", "!!!", "Silver Ocean"}
+	for i, q := range queries {
+		b.Run(fmt.Sprintf("q%02d_%s", i, q), func(b *testing.B) {
+			b.ReportAllocs()
+			tr.count.Store(0)
+			b.ResetTimer()
+			for j := 0; j < b.N; j++ {
+				tr, err := cs.ListTracks(ctx, catalog.TrackFilter{Query: q, Limit: 20})
+				if err != nil {
+					b.Fatal(err)
+				}
+				al, err := cs.ListAlbums(ctx, 20, "", q)
+				if err != nil {
+					b.Fatal(err)
+				}
+				ar, err := cs.ListArtists(ctx, 20, "", q)
+				if err != nil {
+					b.Fatal(err)
+				}
+				_, _, _ = tr, al, ar
+			}
+			b.StopTimer()
+			b.ReportMetric(float64(tr.count.Load())/float64(b.N), "queries/op")
+		})
+	}
+}

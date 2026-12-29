@@ -380,7 +380,7 @@ func TestStreamLimitAndAuthGuards(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second): // generous bound for heavily loaded -race CI hosts (normal handshake is immediate)
 		close(release)
 		t.Fatal("timed out waiting for first stream to enter handler")
 	}

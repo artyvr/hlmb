@@ -2,11 +2,11 @@ package catalog
 
 import (
 	"context"
-
 	"fmt"
 	"strings"
-
 	"unicode/utf8"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type
@@ -52,18 +52,19 @@ SearchResult struct {
 	Artists []Artist `json:"artists"`
 }
 
+var tsQueryEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
 func (s *Store) buildTSQueryText(ctx context.Context, q string) (string, error) {
 	var lexemes []string
 	if err := s.pool.QueryRow(ctx, `SELECT tsvector_to_array(to_tsvector('simple', $1))`, q).Scan(&lexemes); err != nil {
 		return "", fmt.Errorf("extract search lexemes: %w", err)
 	}
-	escaper := strings.NewReplacer(`\`, `\\`, `'`, `\'`)
 	quoted := make([]string, 0, len(lexemes))
 	for _, l := range lexemes {
 		if strings.TrimSpace(l) == "" {
 			continue
 		}
-		quoted = append(quoted, "'"+escaper.Replace(l)+"'")
+		quoted = append(quoted, "'"+tsQueryEscaper.Replace(l)+"'")
 	}
 	if len(quoted) == 0 {
 		return "", nil
@@ -96,16 +97,29 @@ func (s *Store) Search(ctx context.Context, q string, limit int) (SearchResult, 
 		limit = 10
 	}
 	q = strings.TrimSpace(q)
-	tr, err := s.ListTracks(ctx, TrackFilter{Query: q, Limit: limit})
-	if err != nil {
-		return SearchResult{}, err
-	}
-	al, err := s.ListAlbums(ctx, limit, "", q)
-	if err != nil {
-		return SearchResult{}, err
-	}
-	ar, err := s.ListArtists(ctx, limit, "", q)
-	if err != nil {
+	// Tracks, albums and artists searches are independent read-only queries. Running them
+	// concurrently cuts wall latency from sum(T) to max(T), and errgroup cancellation aborts
+	// sibling queries as soon as one fails or the client cancels the HTTP request context.
+	g, gctx := errgroup.WithContext(ctx)
+	var tr Page[Track]
+	var al Page[Album]
+	var ar Page[Artist]
+	g.Go(func() error {
+		var err error
+		tr, err = s.ListTracks(gctx, TrackFilter{Query: q, Limit: limit})
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		al, err = s.ListAlbums(gctx, limit, "", q)
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		ar, err = s.ListArtists(gctx, limit, "", q)
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return SearchResult{}, err
 	}
 	return SearchResult{Tracks: tr.Items, Albums: al.Items, Artists: ar.Items}, nil

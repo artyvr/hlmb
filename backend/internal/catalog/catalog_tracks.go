@@ -2,34 +2,32 @@ package catalog
 
 import (
 	"context"
-
 	"errors"
 	"fmt"
 	"strings"
 	"time"
-
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
-const
-
-// MaxSearchQueryRunes is the maximum allowed length of a search query after trimming.
-
-trackSelectCols = `SELECT t.id, t.title, t.title_normalized,
-       COALESCE((SELECT a.name FROM track_artists ta JOIN artists a ON a.id=ta.artist_id WHERE ta.track_id=t.id AND ta.role='main' LIMIT 1), 'Unknown Artist') AS artist,
+const trackSelectCols = `SELECT t.id, t.title, t.title_normalized,
+       COALESCE(ma.name, 'Unknown Artist') AS artist,
        COALESCE(al.title, 'Unknown Album') AS album,
-       COALESCE(aa.name, COALESCE((SELECT a.name FROM track_artists ta JOIN artists a ON a.id=ta.artist_id WHERE ta.track_id=t.id AND ta.role='main' LIMIT 1), 'Unknown Artist')) AS album_artist,
+       COALESCE(aa.name, ma.name, 'Unknown Artist') AS album_artist,
        t.album_id, t.year, t.genre, t.duration_ms, t.codec, t.format,
        t.bitrate_kbps, t.sample_rate_hz, t.bit_depth, t.channels,
        COALESCE(al.cover_path,''), t.added_at,
        t.replaygain_track_gain::numeric::float8, t.replaygain_album_gain::numeric::float8,
        COALESCE(t.disc_number, 1), COALESCE(t.track_number, 0)`
-const trackFrom = `FROM tracks t
-LEFT JOIN albums al ON al.id=t.album_id
-LEFT JOIN artists aa ON aa.id=al.album_artist_id`
+const trackJoins = `LEFT JOIN albums al ON al.id=t.album_id
+LEFT JOIN artists aa ON aa.id=al.album_artist_id
+LEFT JOIN LATERAL (
+       SELECT a.name FROM track_artists ta JOIN artists a ON a.id=ta.artist_id
+       WHERE ta.track_id=t.id AND ta.role='main' LIMIT 1
+) ma ON true`
+const trackFrom = "FROM tracks t\n" + trackJoins
 const trackSelect = trackSelectCols + "\n" + trackFrom
 
 func (s *Store) GetTrack(ctx context.Context, id uuid.UUID) (*Track, error) {
@@ -188,8 +186,7 @@ func (s *Store) ListTracks(ctx context.Context, f TrackFilter) (Page[Track], err
 		// and albums/artists are 1:1 LEFT JOINs, so the resulting set and order are identical.
 		qSQL := "WITH page_ids AS MATERIALIZED (SELECT t.id FROM tracks t WHERE " + strings.Join(where, " AND ") +
 			fmt.Sprintf(" ORDER BY %s LIMIT $%d) ", order, limitParam) + trackSelectCols +
-			"\nFROM page_ids pi JOIN tracks t ON t.id = pi.id" +
-			"\nLEFT JOIN albums al ON al.id=t.album_id LEFT JOIN artists aa ON aa.id=al.album_artist_id\nORDER BY " + order
+			"\nFROM page_ids pi JOIN tracks t ON t.id = pi.id\n" + trackJoins + "\nORDER BY " + order
 		rows, err := s.pool.Query(ctx, qSQL, args...)
 		if err != nil {
 			return Page[Track]{}, fmt.Errorf("list tracks: %w", err)
