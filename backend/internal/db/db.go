@@ -22,17 +22,62 @@ type DB struct {
 	Pool *pgxpool.Pool
 }
 
-// Connect creates a connection pool and verifies connectivity.
+// PoolOptions configures PostgreSQL connection pool sizing and lifetimes.
+type PoolOptions struct {
+	MaxConns          int32
+	MinConns          int32
+	MaxConnLifetime   time.Duration
+	MaxConnIdleTime   time.Duration
+	HealthCheckPeriod time.Duration
+}
+
+// DefaultPoolOptions returns sensible production defaults for a single MusicBox instance.
+func DefaultPoolOptions() PoolOptions {
+	return PoolOptions{
+		MaxConns:          20,
+		MinConns:          2,
+		MaxConnLifetime:   30 * time.Minute,
+		MaxConnIdleTime:   5 * time.Minute,
+		HealthCheckPeriod: time.Minute,
+	}
+}
+
+// Connect creates a connection pool with default options and verifies connectivity.
 func Connect(ctx context.Context, databaseURL string, logger *slog.Logger) (*DB, error) {
+	return ConnectWithOptions(ctx, databaseURL, DefaultPoolOptions(), logger)
+}
+
+// ConnectWithOptions creates a connection pool with explicit pool sizing and verifies connectivity.
+func ConnectWithOptions(ctx context.Context, databaseURL string, opts PoolOptions, logger *slog.Logger) (*DB, error) {
+	def := DefaultPoolOptions()
+	if opts.MaxConns < 1 {
+		opts.MaxConns = def.MaxConns
+	}
+	if opts.MinConns < 0 {
+		opts.MinConns = 0
+	}
+	if opts.MaxConnLifetime <= 0 {
+		opts.MaxConnLifetime = def.MaxConnLifetime
+	}
+	if opts.MaxConnIdleTime <= 0 {
+		opts.MaxConnIdleTime = def.MaxConnIdleTime
+	}
+	if opts.HealthCheckPeriod <= 0 {
+		opts.HealthCheckPeriod = def.HealthCheckPeriod
+	}
+	if opts.MinConns > opts.MaxConns {
+		opts.MinConns = opts.MaxConns
+	}
+
 	poolConfig, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	poolConfig.MaxConns = 20
-	poolConfig.MinConns = 1
-	poolConfig.MaxConnLifetime = 30 * time.Minute
-	poolConfig.MaxConnIdleTime = 5 * time.Minute
-	poolConfig.HealthCheckPeriod = time.Minute
+	poolConfig.MaxConns = opts.MaxConns
+	poolConfig.MinConns = opts.MinConns
+	poolConfig.MaxConnLifetime = opts.MaxConnLifetime
+	poolConfig.MaxConnIdleTime = opts.MaxConnIdleTime
+	poolConfig.HealthCheckPeriod = opts.HealthCheckPeriod
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
@@ -46,7 +91,7 @@ func Connect(ctx context.Context, databaseURL string, logger *slog.Logger) (*DB,
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 
-	logger.Info("database connected", "host", poolConfig.ConnConfig.Host, "database", poolConfig.ConnConfig.Database)
+	logger.Info("database connected", "host", poolConfig.ConnConfig.Host, "database", poolConfig.ConnConfig.Database, "max_conns", opts.MaxConns, "min_conns", opts.MinConns)
 	return &DB{Pool: pool}, nil
 }
 

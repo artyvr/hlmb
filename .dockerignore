@@ -16,3 +16,10 @@ docs/
 .playwright-cli/
 *.md
 !README.md
+downloads/
+cache/
+web/coverage/
+coverage.out
+*.log
+.idea/
+.vscode/

@@ -41,9 +41,32 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	database, err := db.Connect(ctx, cfg.DatabaseURL(), logger)
-	if err != nil {
-		return err
+	poolOpts := db.PoolOptions{
+		MaxConns:          int32(cfg.DBMaxConns),
+		MinConns:          int32(cfg.DBMinConns),
+		MaxConnLifetime:   cfg.DBConnMaxLifetime,
+		MaxConnIdleTime:   cfg.DBConnMaxIdleTime,
+		HealthCheckPeriod: cfg.DBHealthCheckPeriod,
+	}
+	// On host reboot Docker restarts containers by restart policy (ignoring depends_on),
+	// so Postgres may take longer to become ready than backend's first attempt. Retry
+	// for up to 60s (respecting SIGTERM via ctx) before failing startup.
+	var database *db.DB
+	connectDeadline := time.Now().Add(60 * time.Second)
+	for attempt := 1; ; attempt++ {
+		database, err = db.ConnectWithOptions(ctx, cfg.DatabaseURL(), poolOpts, logger)
+		if err == nil {
+			break
+		}
+		if ctx.Err() != nil || time.Now().After(connectDeadline) {
+			return fmt.Errorf("connect database after retries: %w", err)
+		}
+		logger.Warn("database not ready yet, retrying connection", "attempt", attempt, "error", err)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("startup canceled while waiting for database: %w", ctx.Err())
+		case <-time.After(2 * time.Second):
+		}
 	}
 	// Closed only after HTTP and application services have fully shut down.
 	defer database.Close()

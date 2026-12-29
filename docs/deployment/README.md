@@ -345,9 +345,9 @@ Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). Al
 | Variable | Default (`.env.example` / backend) | Units / allowed values | Meaning | Sensitive? |
 |---|---|---|---|---|
 | `TZ` | `UTC` | IANA timezone | Container timezone | No |
-| `MUSICBOX_VERSION` | `1.0.0` | SemVer string | Build arg -> OCI image version label | No |
-| `MUSICBOX_BACKEND_IMAGE` | `musicbox/backend:1.0.0` | Image ref | Backend image name (build tag or prebuilt pull ref) | No |
-| `MUSICBOX_WEB_IMAGE` | `musicbox/web:1.0.0` | Image ref | Web image name (build tag or prebuilt pull ref) | No |
+| `MUSICBOX_VERSION` | `1.1.0` | SemVer string | Build arg -> OCI image version label | No |
+| `MUSICBOX_BACKEND_IMAGE` | `musicbox/backend:1.1.0` | Image ref | Backend image name (build tag or prebuilt pull ref) | No |
+| `MUSICBOX_WEB_IMAGE` | `musicbox/web:1.1.0` | Image ref | Web image name (build tag or prebuilt pull ref) | No |
 | `MUSICBOX_WEB_BIND` | `0.0.0.0` | Host IP | Host interface to publish Nginx port on (`127.0.0.1` behind host proxy) | No |
 | `MUSICBOX_WEB_PORT` | `80` | 1–65535 | Host TCP port mapped to Nginx 80 (>=1024 for unprivileged/rootless) | No |
 | `MUSICBOX_LOG_LEVEL` | `info` | `debug`,`info`,`warn`,`error` | `slog` level | No |
@@ -383,6 +383,27 @@ Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). Al
 | `MUSICBOX_HISTORY_RETENTION_DAYS` | `365` | Days >=0 | Janitor retention for `play_history` (`0` = keep history forever; expired sessions/attempts always cleaned) | No |
 | `MUSICBOX_BACKUP_DIR` | `./backups` | Host directory | `scripts/backup.sh` default output directory | No |
 | `MUSICBOX_BACKUP_RETENTION_DAYS` | `30` | Non-negative int (`0` = keep all) | Days of old `musicbox-*.sql.gz` backups pruned after a verified backup | No |
+
+| `MUSICBOX_DB_MAX_CONNS` | `20` | 2–200 | Max PostgreSQL `pgx` pool connections on backend | No |
+| `MUSICBOX_DB_MIN_CONNS` | `2` | 0..`DB_MAX_CONNS` | Min idle PostgreSQL pool connections kept warm | No |
+| `MUSICBOX_DB_MAX_CONN_LIFETIME` | `30m` | Positive duration | Max lifetime of a pooled DB connection | No |
+| `MUSICBOX_DB_MAX_CONN_IDLE_TIME` | `5m` | Positive duration | Max idle time before a pooled DB connection is closed | No |
+| `MUSICBOX_DB_HEALTH_CHECK_PERIOD` | `1m` | Positive duration | Interval between background pool health checks | No |
+| `MUSICBOX_PG_SHARED_BUFFERS` | `256MB` | Postgres size string | `shared_buffers` setting of Postgres 16 (keep well below container memory limit) | No |
+| `MUSICBOX_PG_MEM_LIMIT` / `MUSICBOX_BACKEND_MEM_LIMIT` / `MUSICBOX_WEB_MEM_LIMIT` | `2g` / `2g` / `384m` | Compose memory string (`512m`, `2g`) | Container memory ceilings (`mem_limit`, not pre-allocated reservations) | No |
+| `MUSICBOX_PG_CPUS` / `MUSICBOX_BACKEND_CPUS` / `MUSICBOX_WEB_CPUS` | `2.0` / `2.0` / `1.0` | Positive float | Container CPU ceilings (`cpus`) | No |
+| `MUSICBOX_PG_PIDS_LIMIT` / `MUSICBOX_BACKEND_PIDS_LIMIT` / `MUSICBOX_WEB_PIDS_LIMIT` | `512` / `512` / `256` | Positive int | Max process/thread count inside container (`pids_limit`) | No |
+| `MUSICBOX_DOWNLOADS_PATH` | `./downloads` (host path; container `/downloads` via `MUSICBOX_DOWNLOADS_DIR`) | Host directory | Host folder of local `.apk`/`.zip`/`.deb` client packages bind-mounted **read-only** to `/downloads` | No |
+
+### Production container hardening & runtime tuning (1.1.0)
+
+Both `docker-compose.yml` and `docker-compose.hub.yml` apply defence-in-depth container defaults verified on Docker Engine (CI) and rootless Podman:
+- **`no-new-privileges:true`** on all containers (`postgres`, `backend`, `web`), **`pids_limit`** on all containers, **`mem_limit`** and **`cpus`** ceilings (adjustable via env, never reserving memory up front).
+- **Backend (`UID 10001`, non-root):** `cap_drop: ["ALL"]` — zero Linux capabilities.
+- **Nginx (`web`):** `cap_drop: ["ALL"]` with only `NET_BIND_SERVICE`, `CHOWN`, `SETGID`, `SETUID` re-added (bind port 80 inside container, drop workers to `nginx`).
+- **PostgreSQL 16 tuning:** `jit=off` (avoids JIT overhead on small catalog queries), `checkpoint_completion_target=0.9`, `shared_buffers` tuned via `MUSICBOX_PG_SHARED_BUFFERS`.
+- **Nginx proxy buffering:** enabled for JSON API (`location /api/`) and local package downloads (`/api/v1/client-downloads/files/`) so backend handlers are not held open by slow clients; explicitly disabled (`proxy_buffering off`) for WebSocket and audio streams.
+- **Database startup resilience:** on host reboot Docker restarts containers via restart policy (ignoring `depends_on`); backend retries initial DB connection for up to 60 seconds (2s backoff, interruptible by SIGTERM) before failing.
 
 Compose-only / internal container values set by `docker-compose.yml` (do not override to host paths): `MUSICBOX_HTTP_ADDR`, `MUSICBOX_DB_HOST`, `MUSICBOX_DB_PORT`, `MUSICBOX_CACHE_DIR`, `MUSICBOX_DOWNLOADS_DIR`, `MUSICBOX_TRUST_PROXY`.
 

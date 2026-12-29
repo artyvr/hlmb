@@ -127,7 +127,7 @@ export function AdminDownloadsPage() {
                     value={p.version_label}
                     maxLength={80}
                     onChange={(e) => updatePlatform(idx, 'version_label', e.target.value)}
-                    placeholder="1.0.0"
+                    placeholder="1.1.0"
                   />
                 </div>
                 <div className="field">
@@ -151,7 +151,7 @@ export function AdminDownloadsPage() {
                   type="text"
                   value={p.github_url}
                   onChange={(e) => updatePlatform(idx, 'github_url', e.target.value)}
-                  placeholder="https://github.com/artyvr/hlmb/releases/download/v1.0.0/..."
+                  placeholder="https://github.com/artyvr/hlmb/releases/download/v1.1.0/..."
                 />
               </div>
               <div className="field">

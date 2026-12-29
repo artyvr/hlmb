@@ -1,4 +1,6 @@
-# MusicBox (HLMB) — v1.0.0
+# MusicBox (HLMB) — v1.1.0
+
+[![CI](https://github.com/artyvr/hlmb/actions/workflows/ci.yml/badge.svg)](https://github.com/artyvr/hlmb/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/artyvr/hlmb)](https://github.com/artyvr/hlmb/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Язык / Language:** [🇷🇺 Русская версия](#russian) · [🇬🇧 English version](#english)
 
@@ -11,10 +13,11 @@
 
 Платформа потоковой музыки (self-hosted) для личного или семейного использования: Go API + метаданные в PostgreSQL 16, локальные аудиофайлы на диске (смонтированы только для чтения), полноценный веб-плеер на React со встроенной панелью администратора и клиент на Flutter для Android, Windows и Linux. Рассчитана на полностью автономную работу в домашней локальной сети (LAN) без внешних сервисов и CDN.
 
-**Версия:** `1.0.0` (см. `VERSION`, `CHANGELOG.md`, `docs/release-checklist.md`).
+**Версия:** `1.1.0` (см. `VERSION`, `CHANGELOG.md`, `docs/release-checklist.md`).
 
 ### Возможности
 
+- **Production-ready безопасность и эксплуатация:** харденинг контейнеров в Docker Compose (`no-new-privileges:true`, `pids_limit`, потолки памяти/CPU через `mem_limit`/`cpus`, `cap_drop: ALL` для backend, минимум capabilities для Nginx, непривилегированный UID `10001` у backend), конфигурируемый через env пул PostgreSQL (`pgx`), воспроизводимая сборка (`-buildvcs=false`), буферизация JSON и локальных загрузок в Nginx при прямом потоковом аудио, автоматический повтор подключения к БД до 60 с при одновременном рестарте после перезагрузки хоста.
 - **Многопользовательская безопасность:** роли (`admin`/`user`), хеширование паролей Argon2id, JWT access-токены + ротируемые хешированные refresh-сессии с атомарным compare-and-swap, проверка живой отзывной сессии на каждом защищённом запросе, защита администратора от самоблокировки, создание первого администратора через переменные окружения, блокировка после неудачных входов + лимит частоты auth-запросов по IP, доверие заголовкам прокси только из разрешённых CIDR.
 - **Медиатека:** корневые папки (проверка реальных путей, защита от симлинков), чтение метаданных из тегов и через `ffprobe`, извлечение встроенных обложек и кэш по хешу контента, пакетные upsert-процессы пулом воркеров, периодическое и ручное сканирование, безопасная сверка отсутствующих/удалённых файлов (пропускается при неполном обходе или отмене), ручные переопределения метаданных, которые переживают пересканирование и корректно возвращаются к тегам при сбросе.
 - **Каталог и контент:** курсорная пагинация треков/альбомов/исполнителей (`sort` + `order`, метаданные ReplayGain), полнотекстовый поиск + префиксный + триграммный (GIN `BitmapOr` и откат при опечатках, экранирование подстановочных знаков), плейлисты (CRUD, порядок треков, импорт/экспорт M3U/M3U8, токен доступа по ссылке, изоляция владельца), избранное (треки/альбомы/исполнители), история прослушиваний и топ-статистика, синхронизированный LRC-текст песен.
@@ -33,7 +36,7 @@
 - **`Docker Hub Images`** (`docker-hub.yml`) — собирает мультиархитектурные (`linux/amd64`, `linux/arm64`) серверные образы и публикует их в **один репозиторий Docker Hub** `<DOCKERHUB_USERNAME>/musicbox` с тегами `backend-<version>` / `web-<version>` (а также `backend-<major.minor>` / `web-<major.minor>`, и `backend-latest` / `web-latest` для стабильных тегов или при `push_latest=true`). Запускается по тегам `v*` или вручную через `workflow_dispatch` (нужны GitHub Secrets `DOCKERHUB_USERNAME` и access token `DOCKERHUB_TOKEN`; опциональная переменная `DOCKERHUB_NAMESPACE` переопределяет namespace, по умолчанию берётся `DOCKERHUB_USERNAME`).
 - **Запуск сервера из готовых образов Docker Hub (без сборки и без клонирования репозитория)** с помощью `docker-compose.hub.yml` и `.env`, созданного `scripts/init-hub-env.py` (права `0600`, случайные секреты, проверенная валидность compose):
   ```bash
-  python3 scripts/init-hub-env.py --dockerhub-user <ваш-namespace-на-docker-hub> --version 1.0.0 --music-path /srv/music --port 80
+  python3 scripts/init-hub-env.py --dockerhub-user <ваш-namespace-на-docker-hub> --version 1.1.0 --music-path /srv/music --port 80
   docker compose -f docker-compose.hub.yml up -d
   ```
   Для запуска из скачанного отдельно файла `docker-compose.hub.yml` (без клонирования репозитория) используйте самодостаточный блок генерации `.env` на `python3` в начале `docker-compose.hub.yml` или в заметках GitHub Release.
@@ -125,7 +128,7 @@ CI (`.github/workflows/ci.yml`) выполняет race-тесты backend (че
 | Linux desktop | Готово | Release-бандлы и `.deb` собраны через libmpv (`media_kit`) и clang/GCC; реальный стриминг на живом бинарнике Linux проверен (`0:04` → `0:11`) и 380-секундное воспроизведение без падений (благодаря линковке с системным `libgcc_s` перед движком Flutter для LuaJIT); widget smoke-тесты в Flutter harness | `flutter build linux --release` |
 | Windows | Конфигурация готова (`media_kit` + `media_kit_libs_windows_audio`, раннеры, CMake, мультиразмерный `.ico`) | На Linux не кросс-компилируется (Flutter требует Windows + Visual Studio); общий Dart-код и Windows-сценарии проверены тестами и анализатором; управление SMTC с экрана блокировки не подключено (`lockScreenControls=false` честно указано в UI; звук идёт через `media_kit`) | `windows-latest`: `flutter build windows --release` + упаковка zip в `release-clients.yml` |
 
-Публикация релизного тега `v1.0.0` и обязательные проверки перед ним описаны в `docs/release-checklist.md` (точные команды тегов приведены там). Нативная сборка Windows выполняется в CI на раннере `windows-latest`. Клиенты выпускаются только для **Android, Linux и Windows** — поддержка iOS и macOS удалена из клиентов, сборок и CI.
+Публикация релизного тега `v1.1.0` и обязательные проверки перед ним описаны в `docs/release-checklist.md` (точные команды тегов приведены там). Нативная сборка Windows выполняется в CI на раннере `windows-latest`. Клиенты выпускаются только для **Android, Linux и Windows** — поддержка iOS и macOS удалена из клиентов, сборок и CI.
 
 ### Структура проекта
 
@@ -172,10 +175,11 @@ docker-compose.yml Самодостаточный production-стек (postgres 
 
 Self-hosted music streaming platform for personal/family use: Go API + PostgreSQL 16 metadata, local audio files on disk (mounted read-only), a full React web player with built-in admin panel, and a Flutter client for Android, Windows and Linux. Designed to run fully offline on a home LAN.
 
-**Version:** `1.0.0` (see `VERSION`, `CHANGELOG.md`, `docs/release-checklist.md`).
+**Version:** `1.1.0` (see `VERSION`, `CHANGELOG.md`, `docs/release-checklist.md`).
 
 ## Features
 
+- **Production security & operations:** Docker Compose hardening (`no-new-privileges:true`, `pids_limit`, memory/CPU ceilings via `mem_limit`/`cpus`, `cap_drop: ALL` on backend, minimal capabilities on Nginx, non-root UID `10001` backend), env-configurable PostgreSQL `pgx` connection pool, reproducible builds (`-buildvcs=false`), buffered Nginx responses for JSON and local package downloads while keeping streams/WebSockets unbuffered, and up to 60s automatic DB connect retries on simultaneous post-reboot container startup.
 - **Multi-user security:** roles (`admin`/`user`), Argon2id password hashing, JWT access tokens + rotating hashed refresh sessions with atomic compare-and-swap, live session revocation checks on every protected request, admin self-lockout protection, first-admin bootstrap via env, login failure lockout + per-IP auth rate limiting, proxy-IP trust only from configured CIDRs.
 - **Music library:** directory roots (validated real paths, symlink-safe), metadata via tags + `ffprobe`, embedded cover extraction & content-hash cache, batch upserts by worker pool, periodic & manual scans, safe missing/deleted reconciliation (skipped on incomplete walks/cancellation), manual metadata overrides that survive rescans and restore cleanly from tags on reset.
 - **Catalog & content:** cursor-paginated tracks/albums/artists (`sort` + `order`, ReplayGain metadata), FTS + prefix + trigram search (GIN `BitmapOr` and typo fallback, wildcard-escaped), playlists (CRUD, ordering, M3U/M3U8 import/export, share token, owner isolation), favorites (track/album/artist), listening history & top stats, LRC-synced lyrics.
@@ -194,7 +198,7 @@ Prebuilt client packages and prebuilt server images are built by GitHub Actions 
 - **`Docker Hub Images`** (`docker-hub.yml`) — builds multi-arch (`linux/amd64`, `linux/arm64`) server images and publishes them to **one Docker Hub repository** `<DOCKERHUB_USERNAME>/musicbox` with tags `backend-<version>` / `web-<version>` (plus `backend-latest` / `web-latest` for stable tags). Runs on tags `v*` or manual `workflow_dispatch` (requires GitHub secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` access token).
 - **Run server from prebuilt Docker Hub images (no build, no source checkout needed)** using `docker-compose.hub.yml` and `.env` created by `scripts/init-hub-env.py` (mode `0600`, random secrets, compose-validated):
   ```bash
-  python3 scripts/init-hub-env.py --dockerhub-user <your-dockerhub-namespace> --version 1.0.0 --music-path /srv/music --port 80
+  python3 scripts/init-hub-env.py --dockerhub-user <your-dockerhub-namespace> --version 1.1.0 --music-path /srv/music --port 80
   docker compose -f docker-compose.hub.yml up -d
   ```
   To run from `docker-compose.hub.yml` downloaded standalone (without repo checkout), use the self-contained `python3` `.env` generator block documented at the top of `docker-compose.hub.yml` or in GitHub Release notes.
@@ -286,7 +290,7 @@ CI (`.github/workflows/ci.yml`) runs backend race tests (wrapped by `scripts/go-
 | Linux desktop | Done | Release bundles & `.deb` built via libmpv (`media_kit`) and clang/GCC; real libmpv streaming playback on live Linux binary verified (`0:04` -> `0:11`) and 380s stress playback without crashes (with `libgcc_s` unwinder-order fix); widget smoke tests in Flutter harness | `flutter build linux --release` |
 | Windows | Config done (`media_kit` + `media_kit_libs_windows_audio`, runners, CMake) | Cannot cross-compile on Linux (Flutter requires Windows + Visual Studio); Windows SMTC lockscreen controls not wired (`lockScreenControls=false` reported honestly; audio plays via media_kit) | `windows-latest`: `flutter build windows --release` |
 
-Release tag creation and gates for `v1.0.0` are documented in `docs/release-checklist.md` (exact tag commands live there). Native Windows builds run in CI on `windows-latest` runners. Clients are built only for **Android, Linux and Windows** — iOS and macOS support has been removed from clients, builds and CI.
+Release tag creation and gates for `v1.1.0` are documented in `docs/release-checklist.md` (exact tag commands live there). Native Windows builds run in CI on `windows-latest` runners. Clients are built only for **Android, Linux and Windows** — iOS and macOS support has been removed from clients, builds and CI.
 
 ## Project layout
 

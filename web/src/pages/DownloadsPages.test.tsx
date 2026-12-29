@@ -108,7 +108,7 @@ describe('client download links pages', () => {
     renderWithAuth(<AdminDownloadsPage />, { ...testUser, role: 'admin' });
 
     const ghInput = (await screen.findAllByLabelText('Ссылка на скачивание с GitHub'))[0] as HTMLInputElement;
-    expect(ghInput.value).toContain('musicbox-1.0.0-android-universal.apk');
+    expect(ghInput.value).toContain('musicbox-1.1.0-android-universal.apk');
 
     fireEvent.change(ghInput, { target: { value: 'https://github.com/artyvr/hlmb/releases/download/v1.0.1/new.apk' } });
     const locInput = screen.getAllByLabelText('Локальная ссылка (сервер или LAN)')[0] as HTMLInputElement;

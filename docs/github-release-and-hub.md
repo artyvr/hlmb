@@ -40,7 +40,7 @@ All workflows default to least-privilege `permissions: contents: read`; only the
    git add .
    # Sanity-check what will be committed — must NOT list .env, *.jks, key.properties, build/ or node_modules/:
    git status --short | head -100
-   git commit -m "MusicBox v1.0.0"
+   git commit -m "MusicBox v1.1.0"
    ```
 3. **Create the GitHub repository and push:**
    ```bash
@@ -114,34 +114,34 @@ Client release scope: `Release Clients` builds Android (`.apk`/`.aab`), Windows 
 ## 4. How the release workflows run
 
 ### Version consistency rule (prevents mismatched releases)
-Both release workflows read `VERSION` (currently `1.0.0`) and check it against the git tag:
-- Tag `v1.0.0` -> version `1.0.0`. If `VERSION` file contains anything else, `prepare` fails immediately with a clear error before building or pushing anything.
-- Client build version comes from `clients/flutter/pubspec.yaml` (`version: 1.0.0+1`), and web from `web/package.json` — keep these in sync with `VERSION` and `CHANGELOG.md` (`## [1.0.0] - YYYY-MM-DD`) before tagging.
+Both release workflows read `VERSION` (currently `1.1.0`) and check it against the git tag:
+- Tag `v1.1.0` -> version `1.1.0`. If `VERSION` file contains anything else, `prepare` fails immediately with a clear error before building or pushing anything.
+- Client build version comes from `clients/flutter/pubspec.yaml` (`version: 1.1.0+2`), and web from `web/package.json` — keep these in sync with `VERSION` and `CHANGELOG.md` (`## [1.0.0] - YYYY-MM-DD`) before tagging.
 
 ### Publishing a release with one tag push
 ```bash
 # 1. Ensure VERSION, pubspec.yaml version, web/package.json version and CHANGELOG.md section are aligned, and main is green in CI.
-git tag -a v1.0.0 -m "MusicBox v1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "MusicBox v1.1.0"
+git push origin v1.1.0
 ```
 
-On tag push `v1.0.0` three workflows run:
+On tag push `v1.1.0` three workflows run:
 1. `CI` — full repository quality gates on `main` toolchain.
-2. `Release Clients` — runs `verify-source` gate + builds client packages concurrently, then publishes a **GitHub Release** titled `MusicBox 1.0.0` with these exact files (10 assets total):
-   - `musicbox-1.0.0-android-universal.apk`
-   - `musicbox-1.0.0-android-arm64-v8a.apk`
-   - `musicbox-1.0.0-android-armeabi-v7a.apk`
-   - `musicbox-1.0.0-android-x86_64.apk`
+2. `Release Clients` — runs `verify-source` gate + builds client packages concurrently, then publishes a **GitHub Release** titled `MusicBox 1.1.0` with these exact files (10 assets total):
+   - `musicbox-1.1.0-android-universal.apk`
+   - `musicbox-1.1.0-android-arm64-v8a.apk`
+   - `musicbox-1.1.0-android-armeabi-v7a.apk`
+   - `musicbox-1.1.0-android-x86_64.apk`
    - `musicbox-1.0.0-android.aab`
-   - `musicbox-1.0.0-windows-x64.zip` (extract whole zip: `musicbox.exe` at root, `data/` and bundled `libmpv-2.dll`)
-   - `musicbox-1.0.0-linux-amd64.tar.gz` (top-level folder `musicbox-1.0.0/` + `README.txt` with runtime instructions)
-   - `musicbox_1.0.0_amd64.deb` (installs to `/opt/musicbox`, `/usr/bin/musicbox` symlink and `.desktop` launcher; `Depends` includes `libgtk-3-0`, `libsecret-1-0`, `libegl1`, `libgles2`, `libmpv2 | libmpv1` and `Recommends` `libgl1-mesa-dri, dbus`)
+   - `musicbox-1.1.0-windows-x64.zip` (extract whole zip: `musicbox.exe` at root, `data/` and bundled `libmpv-2.dll`)
+   - `musicbox-1.1.0-linux-amd64.tar.gz` (top-level folder `musicbox-1.1.0/` + `README.txt` with runtime instructions)
+   - `musicbox_1.1.0_amd64.deb` (installs to `/opt/musicbox`, `/usr/bin/musicbox` symlink and `.desktop` launcher; `Depends` includes `libgtk-3-0`, `libsecret-1-0`, `libegl1`, `libgles2`, `libmpv2 | libmpv1` and `Recommends` `libgl1-mesa-dri, dbus`)
    - `SHA256SUMS.txt` (checksums of all the above files, verified before upload)
    - `docker-compose.hub.yml` (prebuilt Docker Hub Compose file)
    - Release body: `CHANGELOG.md` `[version]` section + Docker Hub run instructions + download descriptions. Re-running the workflow on an existing tag **updates** notes and uploads assets with `--clobber` instead of failing on duplicate release.
 3. `Docker Hub Images` — runs `verify-source` gate first, then builds and pushes to `<namespace>/musicbox` (single Docker Hub repo):
-   - Backend tags: `backend-1.0.0`, `backend-1.0` (for standard `X.Y.Z` versions), and `backend-latest` (only for stable non-prerelease `X.Y.Z` tags, or when manually forced).
-   - Web tags: `web-1.0.0`, `web-1.0`, and `web-latest` under the same rules.
+   - Backend tags: `backend-1.1.0`, `backend-1.1` (for standard `X.Y.Z` versions), and `backend-latest` (only for stable non-prerelease `X.Y.Z` tags, or when manually forced).
+   - Web tags: `web-1.1.0`, `web-1.1`, and `web-latest` under the same rules.
    - All tags are multi-arch (`linux/amd64` and `linux/arm64`), with `provenance: false` for clean classic OCI/Docker manifests and GitHub Actions layer cache (`scope=hub-backend` / `scope=hub-web`). After push, a verification step inspects the pushed registry manifest JSON and fails if `linux/amd64` or `linux/arm64` is missing.
    - Prerelease tags like `v1.0.0-rc1` publish `backend-1.0.0-rc1` and `web-1.0.0-rc1` **without** overwriting `-latest` tags automatically.
 

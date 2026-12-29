@@ -68,3 +68,41 @@ func TestConnectAndMigrate(t *testing.T) {
 		t.Error("tracks.search_vector column missing")
 	}
 }
+
+func TestConnectWithOptionsPoolSizing(t *testing.T) {
+	databaseURL := os.Getenv("MUSICBOX_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set MUSICBOX_TEST_DATABASE_URL to run PostgreSQL integration test")
+	}
+	logger := slog.New(slog.DiscardHandler)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	database, err := ConnectWithOptions(ctx, databaseURL, PoolOptions{
+		MaxConns:          37,
+		MinConns:          3,
+		MaxConnLifetime:   45 * time.Minute,
+		MaxConnIdleTime:   9 * time.Minute,
+		HealthCheckPeriod: 45 * time.Second,
+	}, logger)
+	if err != nil {
+		t.Fatalf("ConnectWithOptions() error = %v", err)
+	}
+	defer database.Close()
+
+	cfg := database.Pool.Config()
+	if cfg.MaxConns != 37 || cfg.MinConns != 3 || cfg.MaxConnLifetime != 45*time.Minute || cfg.MaxConnIdleTime != 9*time.Minute || cfg.HealthCheckPeriod != 45*time.Second {
+		t.Fatalf("pool config not applied: max=%d min=%d lifetime=%s idle=%s hc=%s",
+			cfg.MaxConns, cfg.MinConns, cfg.MaxConnLifetime, cfg.MaxConnIdleTime, cfg.HealthCheckPeriod)
+	}
+
+	// Clamping: min cannot exceed max.
+	clamped, err := ConnectWithOptions(ctx, databaseURL, PoolOptions{MaxConns: 5, MinConns: 50}, logger)
+	if err != nil {
+		t.Fatalf("clamped ConnectWithOptions() error = %v", err)
+	}
+	defer clamped.Close()
+	if clamped.Pool.Config().MinConns != 5 {
+		t.Fatalf("MinConns should clamp to MaxConns=5, got %d", clamped.Pool.Config().MinConns)
+	}
+}

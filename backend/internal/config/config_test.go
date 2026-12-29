@@ -94,3 +94,40 @@ func TestLoadValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestDBPoolEnvConfig(t *testing.T) {
+	t.Setenv("MUSICBOX_JWT_SECRET", testSecret)
+	t.Setenv("MUSICBOX_DB_MAX_CONNS", "48")
+	t.Setenv("MUSICBOX_DB_MIN_CONNS", "4")
+	t.Setenv("MUSICBOX_DB_MAX_CONN_LIFETIME", "45m")
+	t.Setenv("MUSICBOX_DB_MAX_CONN_IDLE_TIME", "10m")
+	t.Setenv("MUSICBOX_DB_HEALTH_CHECK_PERIOD", "30s")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load with custom pool env failed: %v", err)
+	}
+	if cfg.DBMaxConns != 48 || cfg.DBMinConns != 4 || cfg.DBConnMaxLifetime != 45*time.Minute || cfg.DBConnMaxIdleTime != 10*time.Minute || cfg.DBHealthCheckPeriod != 30*time.Second {
+		t.Fatalf("unexpected pool config: %+v", cfg)
+	}
+}
+
+func TestDBPoolValidationErrors(t *testing.T) {
+	cases := []struct{ key, val string }{
+		{"MUSICBOX_DB_MAX_CONNS", "1"},
+		{"MUSICBOX_DB_MAX_CONNS", "500"},
+		{"MUSICBOX_DB_MIN_CONNS", "50"}, // exceeds default max 20
+		{"MUSICBOX_DB_MIN_CONNS", "-1"},
+		{"MUSICBOX_DB_MAX_CONN_LIFETIME", "0s"},
+		{"MUSICBOX_DB_MAX_CONN_IDLE_TIME", "-5s"},
+		{"MUSICBOX_DB_HEALTH_CHECK_PERIOD", "0s"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key+"="+tc.val, func(t *testing.T) {
+			t.Setenv("MUSICBOX_JWT_SECRET", testSecret)
+			t.Setenv(tc.key, tc.val)
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected validation error for %s=%s", tc.key, tc.val)
+			}
+		})
+	}
+}

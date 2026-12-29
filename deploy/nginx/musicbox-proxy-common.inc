@@ -18,7 +18,7 @@ proxy_set_header If-Range $http_if_range;
 proxy_set_header Upgrade $http_upgrade;
 proxy_set_header Connection $connection_upgrade;
 
-proxy_buffering off;
+# proxy_buffering is set per location (off for WS/streams, on for buffered REST/files).
 proxy_request_buffering off;
 proxy_next_upstream error timeout;
 proxy_next_upstream_tries 2;

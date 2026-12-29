@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+### Production и безопасность (Production Hardening)
+- **Docker Compose харденинг (оба файла `docker-compose.yml` и `docker-compose.hub.yml`):**
+  - Всем сервисам включён `security_opt: ["no-new-privileges:true"]`, лимиты процессов (`pids_limit`: backend/Postgres `512`, web `256`) и ограничения потолка памяти/CPU через `mem_limit` и `cpus` (настраиваются через env `MUSICBOX_*_MEM_LIMIT`, `MUSICBOX_*_CPUS`, `MUSICBOX_*_PIDS_LIMIT` — это потолки, а не предварительно выделяемая память).
+  - `backend` (работает под non-root UID `10001`): `cap_drop: ["ALL"]` — контейнер вообще без Linux capabilities.
+  - `web` (Nginx): `cap_drop: ["ALL"]` с минимально необходимым набором `cap_add: ["NET_BIND_SERVICE", "CHOWN", "SETGID", "SETUID"]` для привязки к порту 80 и создания воркеров `nginx`.
+- **PostgreSQL 16 тюнинг и пул соединений:** добавлен конфигурируемый пул `pgx` через переменные окружения (`MUSICBOX_DB_MAX_CONNS` `2..200` по умолчанию `20`, `MUSICBOX_DB_MIN_CONNS` по умолчанию `2`, `MUSICBOX_DB_MAX_CONN_LIFETIME` `30m`, `MUSICBOX_DB_MAX_CONN_IDLE_TIME` `5m`, `MUSICBOX_DB_HEALTH_CHECK_PERIOD` `1m`) с валидацией в `config.Validate()` и отображением в админских runtime-настройках. Для Postgres заданы безопасные параметры `jit=off`, `checkpoint_completion_target=0.9`, `shared_buffers=${MUSICBOX_PG_SHARED_BUFFERS:-256MB}`.
+- **Устойчивость к одновременному старту контейнеров после перезагрузки хоста:** backend при старте повторяет подключение к PostgreSQL до 60 секунд (с шагом 2 с и отменой по SIGTERM), поскольку при перезапуске демона Docker параметр `depends_on` не учитывается. Проверено реальным одновременным рестартом контейнеров `postgres` и `backend` (восстановление до `healthy` за ~14 с).
+- **Оптимизация Nginx:** буферизация ответов включена для JSON API и локальной раздачи пакетов клиентов (`location ^~ /api/v1/client-downloads/files/` с `proxy_buffering on` и лимитом временного файла до 1 ГиБ — backend больше не удерживается на время медленной скачки пользователем), а для аудиопотоков и WebSocket явно сохранён `proxy_buffering off`. Добавлены `gzip_vary`, `gzip_comp_level 5`, `gzip_min_length 1024`, `gzip_proxied any` и `open_file_cache` в HTTP и TLS конфигурации Nginx.
+- **Воспроизводимость сборки и гигиена контекста Docker:** `go build` вызывается с `-buildvcs=false` для детерминированной сборки без метаданных `.git`; `.dockerignore` дополнен исключениями для `downloads/`, `cache/`, `coverage.out`, `*.log`, IDE-каталогов. Базовые образы по умолчанию и теги локальной сборки синхронизированы с релизом `1.1.0` (`.env.example`, `docker-compose.yml`).
+- **Синхронизация версий клиентов:** `VERSION` → `1.1.0`, `web/package.json`/`package-lock.json` → `1.1.0`, `clients/flutter/pubspec.yaml` → `1.1.0+2` (Android `versionCode=2` для штатного обновления поверх `1.0.0+1` `versionCode=1`). Стартовые ссылки на скачивание клиентов по умолчанию указывают на релиз `v1.1.0` и локальные пакеты версии `1.1.0`. В `README.md` добавлены бейджи CI и релиза.
+
+
 ### Added
 - Веб-интерфейс: страница «Скачать клиенты» (`/downloads`, пункт в боковом меню у всех авторизованных пользователей) с кнопками скачивания клиентов Android, Windows и Linux по ссылкам **с GitHub** и **локально** (с сервера или из LAN).
 - Админ-панель: вкладка **«Клиенты и ссылки»** (`/admin/downloads`) для редактирования ссылок на скачивание клиентов (URL с GitHub, локальные URL/относительные пути, источник по умолчанию, название, подпись версии, подсказку и ссылку на страницу релизов GitHub), кнопки сброса к стандартным ссылкам и отмены изменений. Валидация на бэкенде и во фронтенде (только `http(s)://` или относительный путь от одиночного `/`, без `//` и схем `javascript:`).

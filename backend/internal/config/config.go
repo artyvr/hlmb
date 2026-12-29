@@ -20,30 +20,35 @@ var adminUsernameRE = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,64}$`)
 
 // Config holds all runtime configuration for the backend server.
 type Config struct {
-	HTTPAddr          string
-	LogLevel          string
-	LogFormat         string
-	DBHost            string
-	DBPort            uint16
-	DBUser            string
-	DBPassword        string
-	DBName            string
-	DBSSLMode         string
-	JWTSecret         string
-	JWTAccessTTL      time.Duration
-	JWTRefreshTTL     time.Duration
-	MaxLoginAttempts  int
-	LoginRateWindow   time.Duration
-	AllowRegistration bool
-	ScanInterval      time.Duration
-	MusicPath         string
-	CacheDir          string
-	DownloadsDir      string
-	LogDir            string
-	TrustedProxy      bool
-	CORSOrigins       []string
-	StreamTokenSecret string
-	StreamTokenTTL    time.Duration
+	HTTPAddr            string
+	LogLevel            string
+	LogFormat           string
+	DBHost              string
+	DBPort              uint16
+	DBUser              string
+	DBPassword          string
+	DBName              string
+	DBSSLMode           string
+	DBMaxConns          int
+	DBMinConns          int
+	DBConnMaxLifetime   time.Duration
+	DBConnMaxIdleTime   time.Duration
+	DBHealthCheckPeriod time.Duration
+	JWTSecret           string
+	JWTAccessTTL        time.Duration
+	JWTRefreshTTL       time.Duration
+	MaxLoginAttempts    int
+	LoginRateWindow     time.Duration
+	AllowRegistration   bool
+	ScanInterval        time.Duration
+	MusicPath           string
+	CacheDir            string
+	DownloadsDir        string
+	LogDir              string
+	TrustedProxy        bool
+	CORSOrigins         []string
+	StreamTokenSecret   string
+	StreamTokenTTL      time.Duration
 
 	TrustedProxyCIDRs       []string
 	AuthRateLimitPerMin     int
@@ -63,30 +68,35 @@ type Config struct {
 // Load reads configuration from the process environment and validates it.
 func Load() (Config, error) {
 	cfg := Config{
-		HTTPAddr:          getEnv("MUSICBOX_HTTP_ADDR", ":8080"),
-		LogLevel:          strings.ToLower(getEnv("MUSICBOX_LOG_LEVEL", "info")),
-		LogFormat:         strings.ToLower(getEnv("MUSICBOX_LOG_FORMAT", "json")),
-		DBHost:            getEnv("MUSICBOX_DB_HOST", "localhost"),
-		DBPort:            5432,
-		DBUser:            getEnv("MUSICBOX_DB_USER", "musicbox"),
-		DBPassword:        os.Getenv("MUSICBOX_DB_PASSWORD"),
-		DBName:            getEnv("MUSICBOX_DB_NAME", "musicbox"),
-		DBSSLMode:         getEnv("MUSICBOX_DB_SSLMODE", "disable"),
-		JWTSecret:         os.Getenv("MUSICBOX_JWT_SECRET"),
-		JWTAccessTTL:      15 * time.Minute,
-		JWTRefreshTTL:     30 * 24 * time.Hour,
-		MaxLoginAttempts:  10,
-		LoginRateWindow:   15 * time.Minute,
-		AllowRegistration: getBool("MUSICBOX_ALLOW_REGISTRATION", false),
-		ScanInterval:      15 * time.Minute,
-		MusicPath:         getEnv("MUSICBOX_MUSIC_PATH", "/music"),
-		CacheDir:          getEnv("MUSICBOX_CACHE_DIR", "./cache"),
-		DownloadsDir:      getEnv("MUSICBOX_DOWNLOADS_DIR", "./downloads"),
-		LogDir:            getEnv("MUSICBOX_LOG_DIR", ""),
-		TrustedProxy:      getBool("MUSICBOX_TRUST_PROXY", false),
-		CORSOrigins:       splitList(getEnv("MUSICBOX_CORS_ORIGINS", "")),
-		StreamTokenSecret: os.Getenv("MUSICBOX_STREAM_TOKEN_SECRET"),
-		StreamTokenTTL:    10 * time.Minute,
+		HTTPAddr:            getEnv("MUSICBOX_HTTP_ADDR", ":8080"),
+		LogLevel:            strings.ToLower(getEnv("MUSICBOX_LOG_LEVEL", "info")),
+		LogFormat:           strings.ToLower(getEnv("MUSICBOX_LOG_FORMAT", "json")),
+		DBHost:              getEnv("MUSICBOX_DB_HOST", "localhost"),
+		DBPort:              5432,
+		DBUser:              getEnv("MUSICBOX_DB_USER", "musicbox"),
+		DBPassword:          os.Getenv("MUSICBOX_DB_PASSWORD"),
+		DBName:              getEnv("MUSICBOX_DB_NAME", "musicbox"),
+		DBSSLMode:           getEnv("MUSICBOX_DB_SSLMODE", "disable"),
+		DBMaxConns:          20,
+		DBMinConns:          2,
+		DBConnMaxLifetime:   30 * time.Minute,
+		DBConnMaxIdleTime:   5 * time.Minute,
+		DBHealthCheckPeriod: time.Minute,
+		JWTSecret:           os.Getenv("MUSICBOX_JWT_SECRET"),
+		JWTAccessTTL:        15 * time.Minute,
+		JWTRefreshTTL:       30 * 24 * time.Hour,
+		MaxLoginAttempts:    10,
+		LoginRateWindow:     15 * time.Minute,
+		AllowRegistration:   getBool("MUSICBOX_ALLOW_REGISTRATION", false),
+		ScanInterval:        15 * time.Minute,
+		MusicPath:           getEnv("MUSICBOX_MUSIC_PATH", "/music"),
+		CacheDir:            getEnv("MUSICBOX_CACHE_DIR", "./cache"),
+		DownloadsDir:        getEnv("MUSICBOX_DOWNLOADS_DIR", "./downloads"),
+		LogDir:              getEnv("MUSICBOX_LOG_DIR", ""),
+		TrustedProxy:        getBool("MUSICBOX_TRUST_PROXY", false),
+		CORSOrigins:         splitList(getEnv("MUSICBOX_CORS_ORIGINS", "")),
+		StreamTokenSecret:   os.Getenv("MUSICBOX_STREAM_TOKEN_SECRET"),
+		StreamTokenTTL:      10 * time.Minute,
 
 		TrustedProxyCIDRs:       splitList(getEnv("MUSICBOX_TRUSTED_PROXY_CIDRS", DefaultTrustedProxyCIDRs)),
 		AuthRateLimitPerMin:     60,
@@ -122,6 +132,9 @@ func Load() (Config, error) {
 		{"MUSICBOX_TRANSCODE_TIMEOUT", &cfg.TranscodeTimeout},
 		{"MUSICBOX_TRANSCODE_CACHE_MAX_AGE", &cfg.TranscodeCacheMaxAge},
 		{"MUSICBOX_SCAN_INTERVAL", &cfg.ScanInterval},
+		{"MUSICBOX_DB_MAX_CONN_LIFETIME", &cfg.DBConnMaxLifetime},
+		{"MUSICBOX_DB_MAX_CONN_IDLE_TIME", &cfg.DBConnMaxIdleTime},
+		{"MUSICBOX_DB_HEALTH_CHECK_PERIOD", &cfg.DBHealthCheckPeriod},
 	}
 	for _, item := range durationEnvs {
 		if err := parseDurationEnv(item.key, item.target); err != nil {
@@ -142,6 +155,8 @@ func Load() (Config, error) {
 		{"MUSICBOX_MAX_CONCURRENT_STREAMS", &cfg.MaxConcurrentStreams},
 		{"MUSICBOX_WS_MAX_CLIENTS", &cfg.WSMaxClients},
 		{"MUSICBOX_HISTORY_RETENTION_DAYS", &cfg.HistoryRetentionDays},
+		{"MUSICBOX_DB_MAX_CONNS", &cfg.DBMaxConns},
+		{"MUSICBOX_DB_MIN_CONNS", &cfg.DBMinConns},
 	}
 	for _, item := range intEnvs {
 		if err := parseIntEnv(item.key, item.target); err != nil {
@@ -162,6 +177,24 @@ func Load() (Config, error) {
 // It is used for programmatically constructed Config structs that bypass Load().
 // Fields where 0 has an explicit meaning (cache limits, retention days) are left unchanged.
 func (c Config) WithDefaults() Config {
+	if c.DBMaxConns <= 0 {
+		c.DBMaxConns = 20
+	}
+	if c.DBMinConns < 0 {
+		c.DBMinConns = 0
+	}
+	if c.DBMinConns > c.DBMaxConns {
+		c.DBMinConns = c.DBMaxConns
+	}
+	if c.DBConnMaxLifetime <= 0 {
+		c.DBConnMaxLifetime = 30 * time.Minute
+	}
+	if c.DBConnMaxIdleTime <= 0 {
+		c.DBConnMaxIdleTime = 5 * time.Minute
+	}
+	if c.DBHealthCheckPeriod <= 0 {
+		c.DBHealthCheckPeriod = time.Minute
+	}
 	if c.DownloadsDir == "" {
 		c.DownloadsDir = "./downloads"
 	}
@@ -268,6 +301,15 @@ func (c Config) Validate() error {
 	}
 	if c.DBHost == "" || c.DBUser == "" || c.DBName == "" {
 		errs = append(errs, errors.New("database host, user and name must be set"))
+	}
+	if c.DBMaxConns < 2 || c.DBMaxConns > 200 {
+		errs = append(errs, errors.New("MUSICBOX_DB_MAX_CONNS must be between 2 and 200"))
+	}
+	if c.DBMinConns < 0 || c.DBMinConns > c.DBMaxConns {
+		errs = append(errs, errors.New("MUSICBOX_DB_MIN_CONNS must be between 0 and MUSICBOX_DB_MAX_CONNS"))
+	}
+	if c.DBConnMaxLifetime <= 0 || c.DBConnMaxIdleTime <= 0 || c.DBHealthCheckPeriod <= 0 {
+		errs = append(errs, errors.New("MUSICBOX DB connection lifetime, idle time and health check period must be positive"))
 	}
 	if c.DBPort == 0 {
 		errs = append(errs, errors.New("MUSICBOX_DB_PORT must be between 1 and 65535"))
