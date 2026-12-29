@@ -160,3 +160,9 @@ Full evidence and command lines are in [`release-checklist.md`](release-checklis
   - Live UI smoke (`integration_test/smoke_test.dart`) **passed** with server-log confirmation of `user logged in` and `user logged out` for the same session ID (20.5 s session) and real ExoPlayer 3 s position progression.
   - Background runtime test (`integration_test/playback_runtime_test.dart`) **passed**: position advanced **8,015 ms** during an 8 s confirmed background window (`topResumedActivity` = NexusLauncher on **all 21 host samples**); `isForeground=true` `mediaPlayback` foreground service and playback `NotificationRecord` present on **all 21/21 samples**; OS `KEYCODE_MEDIA_PAUSE` paused at preserved position (14,775 ms in system `MediaSession`, not reset to 0) and `KEYCODE_MEDIA_PLAY` resumed the **same track** from 14,775 ms while backgrounded; foreground return and logout both clean.
 - **Client race bugs fixed during device verification:** `JustAudioBackend.dispose()`/`stop()` self-completing `just_audio` future race (drain in-flight native futures before `AudioPlayer.dispose()`), and `PlayerController` pause-during-load position clobber (per-load `_LoadToken` cancellation + serialized resume — regression-tested by 4 new unit tests, all passing in the 67-test suite).
+
+---
+
+## Backend architecture & optimization measurements (2026-12-29)
+
+See [`backend-optimization.md`](backend-optimization.md) for the Go backend package/cycle audit, `pprof` CPU/heap/goroutine profiling results, `ImportM3U` SQL round-trip reduction (407 → 6 queries/op), parallel `Search` latency benchmarks (`benchstat`, n=10) and loopback-only `MUSICBOX_PPROF_ADDR` live profiling instructions.

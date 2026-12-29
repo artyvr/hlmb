@@ -357,7 +357,9 @@ func TestHandleServiceErrorMapping(t *testing.T) {
 
 func TestStreamLimitAndAuthGuards(t *testing.T) {
 	s := &Server{Config: config.Config{MaxConcurrentStreams: 1}}
-	entered := make(chan struct{})
+	// Buffered channel makes the first-stream handshake non-blocking and immune to
+	// goroutine scheduling order (with unbuffered + default, child running first drops send).
+	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
 	mw := s.streamLimit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		select {

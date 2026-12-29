@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance (Go Backend — measurement-driven)
+- `ImportM3U` (`internal/content/m3u.go`): single batched `INSERT ... SELECT` (`unnest` + `WITH ORDINALITY` + `row_number()`) in the same `FOR UPDATE` transaction instead of per-track `SELECT EXISTS` + `INSERT MAX(position)` loop. On a 200-track import benchmark (`benchstat`, n=10, PostgreSQL 16): SQL queries **407 → 6 per operation** (`-98.53%`, p=0.000), latency **−76%** (68.1 → 16.4 ms), allocations **−76.4%**, allocated bytes **−71.7%**. Positions (`max+1`), input order of active tracks, dedup and owner/not-found errors verified by tests.
+- `Search` (`internal/catalog/catalog_search.go`): `tracks`, `albums` and `artists` subqueries run concurrently via `errgroup.WithContext(ctx)` with immediate sibling cancellation on error or client disconnect (`golang.org/x/sync` promoted to direct dependency). Latency **−28%…−49%** and allocated bytes **−25%…−33%** across real query classes (`p=0.000`); identical result sets and response contract. Measured trade-off: pure-symbol `LIKE` scan (`"!!!"`) is ~9% slower due to 3 concurrent full-table scans competing for CPU (documented).
+- Track pagination SQL (`internal/catalog/catalog_tracks.go`): main-artist lookup computed **once per row** via `LEFT JOIN LATERAL` (was two correlated subqueries per row); shared `trackJoins` const eliminates duplicated `FROM` string in `ListTracks` page query. Cursor pagination **−7.6%…−8.1%** latency (`p=0.000`) with unchanged query count (`1` per page) and unchanged allocations. Candidate `scanTrack` wrapper rewrite that increased `allocs/op` by `+3.57%` was measured and **rejected**.
+- Package-level `strings.Replacer` in `escapeLikePattern` and `buildTSQueryText` (no per-query trie build): microbenchmark **−80%** time, **−98.7%** bytes/op, `strings.Replacer` build completely removed from allocation profile.
+
+### Architecture & Observability (Go Backend)
+- Monolithic store files split by domain using AST-preserving moves with **zero** exported API or behavior changes: `library/store.go` (1213 lines) → 5 cohesive files (93–530 lines), `catalog/catalog.go` (801 lines) → 5 cohesive files (112–279 lines). Package import graph verified acyclic (Tarjan SCC = 0 cycles).
+- New optional loopback-only pprof diagnostics via `MUSICBOX_PPROF_ADDR` (e.g. `127.0.0.1:6060`, default disabled, non-loopback bind addresses rejected by `config.Validate()`), graceful shutdown with main server, documented SSH-tunnel usage.
+- Benchmarks added (`MUSICBOX_BENCH_DATABASE_URL` opt-in DB benchmarks with `pgx` query-count tracer and 100k-track seeder, plus pure microbenchmarks) and full audit report in `docs/backend-optimization.md`. API contracts unchanged (OpenAPI strict parity **78/78**).
+
 ## [1.1.0] - 2026-12-29
 
 ### Production и безопасность (Production Hardening)

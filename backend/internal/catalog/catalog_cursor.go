@@ -3,7 +3,6 @@ package catalog
 import (
 	"encoding/base64"
 	"encoding/json"
-
 	"time"
 
 	"github.com/google/uuid"

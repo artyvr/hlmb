@@ -2,20 +2,18 @@ package library
 
 import (
 	"context"
-
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-
 	"os"
-
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
 	"github.com/musicbox/hlmb/backend/internal/metadata"
 )
 

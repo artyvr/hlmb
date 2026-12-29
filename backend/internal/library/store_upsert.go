@@ -2,16 +2,15 @@ package library
 
 import (
 	"context"
-
 	"encoding/hex"
 	"fmt"
-
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
 	"github.com/musicbox/hlmb/backend/internal/metadata"
 )
 

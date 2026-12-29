@@ -3,9 +3,7 @@ package library
 import (
 	"crypto/sha256"
 	"errors"
-
 	"strings"
-
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"

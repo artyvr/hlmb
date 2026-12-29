@@ -161,6 +161,8 @@ docker-compose.yml Самодостаточный production-стек (postgres 
 - `docs/development/README.md` — окружение разработки, тестирование, бенчмарки масштаба, соглашения
 - `docs/architecture/README.md` — архитектурные заметки по пакетам
 - `docs/performance.md` — измеренные результаты нагрузочных/масштабных/потоковых и скан-тестов
+- `docs/backend-optimization.md` — Go backend architecture audit, `pprof`/`benchstat` profiling and measured optimization results
+- `docs/backend-optimization.md` — аудит архитектуры и циклов Go backend, профилирование `pprof`/`benchstat` и измеренные результаты оптимизаций
 - `clients/flutter/README.md`, `web/README.md` — руководства по сборке, возможностям и тестам конкретных клиентов
 
 ### Лицензия

@@ -352,6 +352,7 @@ Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). Al
 | `MUSICBOX_WEB_PORT` | `80` | 1–65535 | Host TCP port mapped to Nginx 80 (>=1024 for unprivileged/rootless) | No |
 | `MUSICBOX_LOG_LEVEL` | `info` | `debug`,`info`,`warn`,`error` | `slog` level | No |
 | `MUSICBOX_LOG_FORMAT` | `json` | `json` or `text` | Log encoding on stdout | No |
+| `MUSICBOX_PPROF_ADDR` | empty (**disabled**) | Loopback `host:port` only (`127.0.0.1:6060`, `localhost:6060`, `[::1]:6060`); non-loopback rejected | Optional separate loopback-only `pprof` diagnostics listener (CPU/heap/goroutine profiles via `go tool pprof` over SSH tunnel); never exposed via Nginx | No |
 | `MUSICBOX_LOG_DIR` | empty | Container path or empty | Reserved optional file log dir; empty = stdout (recommended, ring buffer still active) | No |
 | `MUSICBOX_DB_USER` | `musicbox` | Postgres role | DB user created/used by postgres container & backend | No |
 | `MUSICBOX_DB_NAME` | `musicbox` | Postgres DB name | Database name | No |
