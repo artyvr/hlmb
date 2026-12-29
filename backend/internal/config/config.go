@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"regexp"
@@ -44,6 +45,7 @@ type Config struct {
 	MusicPath           string
 	CacheDir            string
 	DownloadsDir        string
+	PProfAddr           string
 	LogDir              string
 	TrustedProxy        bool
 	CORSOrigins         []string
@@ -92,6 +94,7 @@ func Load() (Config, error) {
 		MusicPath:           getEnv("MUSICBOX_MUSIC_PATH", "/music"),
 		CacheDir:            getEnv("MUSICBOX_CACHE_DIR", "./cache"),
 		DownloadsDir:        getEnv("MUSICBOX_DOWNLOADS_DIR", "./downloads"),
+		PProfAddr:           os.Getenv("MUSICBOX_PPROF_ADDR"),
 		LogDir:              getEnv("MUSICBOX_LOG_DIR", ""),
 		TrustedProxy:        getBool("MUSICBOX_TRUST_PROXY", false),
 		CORSOrigins:         splitList(getEnv("MUSICBOX_CORS_ORIGINS", "")),
@@ -359,6 +362,20 @@ func (c Config) Validate() error {
 	}
 	if c.StreamTokenTTL <= 0 {
 		errs = append(errs, errors.New("MUSICBOX_STREAM_TOKEN_TTL must be positive"))
+	}
+	if c.PProfAddr != "" {
+		host, _, err := net.SplitHostPort(c.PProfAddr)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("MUSICBOX_PPROF_ADDR must be host:port: %w", err))
+		} else {
+			isLoopback := strings.EqualFold(host, "localhost")
+			if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+				isLoopback = true
+			}
+			if !isLoopback {
+				errs = append(errs, errors.New("MUSICBOX_PPROF_ADDR must bind to a loopback host (127.0.0.1, ::1 or localhost), never public interfaces"))
+			}
+		}
 	}
 	if c.MusicPath == "" || c.CacheDir == "" {
 		errs = append(errs, errors.New("music path and cache dir must be set"))

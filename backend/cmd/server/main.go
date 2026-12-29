@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -97,6 +98,26 @@ func run() error {
 		// No global WriteTimeout: long-lived audio streams and WebSockets must not be cut off.
 	}
 
+	// Optional loopback-only pprof diagnostic listener (disabled by default).
+	var pprofServer *http.Server
+	if cfg.PProfAddr != "" {
+		pprofLn, lerr := net.Listen("tcp", cfg.PProfAddr)
+		if lerr != nil {
+			return fmt.Errorf("listen on pprof addr: %w", lerr)
+		}
+		pprofServer = &http.Server{
+			Handler:           observability.NewPProfHandler(),
+			ReadHeaderTimeout: 5 * time.Second,
+			IdleTimeout:       30 * time.Second,
+		}
+		go func() {
+			logger.Info("pprof diagnostic listener started (loopback only)", "addr", pprofLn.Addr().String())
+			if err := pprofServer.Serve(pprofLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("pprof listener stopped with error", "error", err)
+			}
+		}()
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("HTTP server listening", "addr", cfg.HTTPAddr)
@@ -119,6 +140,13 @@ func run() error {
 	// Cancel background scans/transcodes and close WebSockets concurrently with draining HTTP.
 	var drainWG sync.WaitGroup
 	drainWG.Add(2)
+	if pprofServer != nil {
+		drainWG.Add(1)
+		go func() {
+			defer drainWG.Done()
+			_ = pprofServer.Shutdown(shutdownCtx)
+		}()
+	}
 	go func() {
 		defer drainWG.Done()
 		if err := httpServer.Shutdown(shutdownCtx); err != nil {
@@ -141,6 +169,9 @@ func run() error {
 	}
 	// Ensure any lingering connections are closed and services are stopped BEFORE database.Close() runs.
 	_ = httpServer.Close()
+	if pprofServer != nil {
+		_ = pprofServer.Close()
+	}
 	_ = srv.Shutdown(context.Background())
 	logger.Info("server stopped")
 	return serveErr

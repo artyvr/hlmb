@@ -131,3 +131,20 @@ func TestDBPoolValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestPProfAddrValidation(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:6060", "localhost:6060", "[::1]:6060"} {
+		t.Setenv("MUSICBOX_JWT_SECRET", testSecret)
+		t.Setenv("MUSICBOX_PPROF_ADDR", addr)
+		if _, err := Load(); err != nil {
+			t.Fatalf("expected loopback PProfAddr %q accepted, got %v", addr, err)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0:6060", "192.168.1.10:6060", "::1"} {
+		t.Setenv("MUSICBOX_JWT_SECRET", testSecret)
+		t.Setenv("MUSICBOX_PPROF_ADDR", addr)
+		if _, err := Load(); err == nil {
+			t.Fatalf("expected non-loopback or malformed PProfAddr %q rejected", addr)
+		}
+	}
+}
