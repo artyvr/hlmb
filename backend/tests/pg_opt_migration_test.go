@@ -31,13 +31,13 @@ func TestMigration000005IndexesFKCoverageAndRoundTrip(t *testing.T) {
 	t.Cleanup(database.Close)
 
 	if err := database.Migrate(logger); err != nil {
-		t.Fatalf("migrate up to v5: %v", err)
+		t.Fatalf("migrate up to latest: %v", err)
 	}
 
 	var ver int
 	var dirty bool
-	if err := pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&ver, &dirty); err != nil || ver != 5 || dirty {
-		t.Fatalf("schema_migrations version=%d dirty=%v err=%v (want 5 clean)", ver, dirty, err)
+	if err := pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&ver, &dirty); err != nil || ver != 6 || dirty {
+		t.Fatalf("schema_migrations version=%d dirty=%v err=%v (want 6 clean)", ver, dirty, err)
 	}
 
 	hasIdx := func(name string) bool {
@@ -56,6 +56,13 @@ func TestMigration000005IndexesFKCoverageAndRoundTrip(t *testing.T) {
 		if !hasIdx(want) {
 			t.Fatalf("expected index %s to exist after v5 up", want)
 		}
+	}
+	if !hasIdx("tracks_isrc_idx") {
+		t.Fatal("expected index tracks_isrc_idx to exist after v6 up")
+	}
+	var altCol int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='tracks' AND column_name='alt_title'`).Scan(&altCol); err != nil || altCol != 1 {
+		t.Fatalf("expected tracks.alt_title column after v6 up, count=%d err=%v", altCol, err)
 	}
 	for _, gone := range []string{"play_history_user_track_idx", "play_history_played_at_idx"} {
 		if hasIdx(gone) {
@@ -104,8 +111,15 @@ func TestMigration000005IndexesFKCoverageAndRoundTrip(t *testing.T) {
 	}
 	defer func() { _, _ = m.Close() }()
 
+	// Step down from v6 to v5 first, then exercise 000005 down to v4 explicitly.
 	if err := m.Steps(-1); err != nil {
-		t.Fatalf("000005 down step (-1) failed: %v", err)
+		t.Fatalf("000006 down step (v6 -> v5) failed: %v", err)
+	}
+	if hasIdx("tracks_isrc_idx") {
+		t.Fatal("000006 down left tracks_isrc_idx behind")
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("000005 down step (v5 -> v4) failed: %v", err)
 	}
 	if !hasIdx("play_history_user_track_idx") || !hasIdx("play_history_played_at_idx") || hasIdx("play_history_track_idx") {
 		t.Fatal("000005 down did not restore v4 index set properly")
@@ -117,8 +131,8 @@ func TestMigration000005IndexesFKCoverageAndRoundTrip(t *testing.T) {
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		t.Fatalf("000005 re-up failed: %v", err)
 	}
-	if !hasIdx("play_history_track_idx") || hasIdx("play_history_user_track_idx") {
-		t.Fatal("000005 re-up did not restore v5 index set")
+	if !hasIdx("play_history_track_idx") || hasIdx("play_history_user_track_idx") || !hasIdx("tracks_isrc_idx") {
+		t.Fatal("re-up to v6 did not restore full index set")
 	}
 }
 

@@ -84,7 +84,7 @@ export function FullscreenPlayer({
         <div style={{ minWidth: 0 }}>
           {track && (
             <>
-              <Cover path={track.cover_path} alt={track.album || track.title} className="fs-cover" />
+              <Cover path={track.cover_path} alt={track.album || track.title} className="fs-cover" size="l" />
               <div className="fs-info">
                 <div className="track-title" style={{ fontSize: 23 }} title={track.title}>{track.title}</div>
                 <div className="track-sub" style={{ fontSize: 15, marginTop: 4 }} title={track.artist}>{track.artist}</div>

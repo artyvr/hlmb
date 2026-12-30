@@ -304,6 +304,9 @@ describe('api client', () => {
 
   it('builds cover URLs only for valid cover cache filenames (rejects javascript:/external)', () => {
     expect(coverUrl(`${HASH64}.png`)).toBe(`/api/v1/covers/${HASH64}.png`);
+    expect(coverUrl(`${HASH64}.png`, 's')).toBe(`/api/v1/covers/${HASH64}.png?size=s`);
+    expect(coverUrl(`${HASH64}.jpg`, 'l')).toBe(`/api/v1/covers/${HASH64}.jpg?size=l`);
+    expect(coverUrl('javascript:alert(1)', 's')).toBeUndefined();
     expect(coverUrl(`/cache/covers/${HASH64}.jpg`)).toBe(`/api/v1/covers/${HASH64}.jpg`);
     expect(coverUrl(undefined)).toBeUndefined();
     expect(coverUrl('')).toBeUndefined();

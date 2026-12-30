@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type TrackMetadataPatch } from '../../api/client';
 import type { AdminTrackInfo, ScanError, ScanRun } from '../../api/types';
+import type { DuplicateReport } from '../../api/client';
 import { Icon } from '../../components/Icon';
 import { formatDateTime, formatDuration, relativeTime } from '../../utils/format';
 import { pluralRu, scanStatusLabel, trackStatusLabel } from '../../utils/i18n';
@@ -37,6 +38,9 @@ export function AdminLibraryPage() {
   const [metaGenre, setMetaGenre] = useState('');
   const [metaYear, setMetaYear] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [dups, setDups] = useState<DuplicateReport | null>(null);
+  const [dupsLoading, setDupsLoading] = useState(false);
+  const [reprocessingId, setReprocessingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,6 +99,41 @@ export function AdminLibraryPage() {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить ошибки сканирования');
     } finally {
       setErrorsLoading(false);
+    }
+  };
+
+  const reprocessTrack = async (t: AdminTrackInfo) => {
+    setReprocessingId(t.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const out = await api.adminReprocessFile({ track_id: t.id });
+      const labels: Record<string, string> = {
+        added: 'файл добавлен в библиотеку',
+        updated: 'метаданные файла повторно прочитаны',
+        missing: 'файл отсутствует на диске — трек отмечен как missing',
+        unchanged: 'файл не изменился',
+        skipped: 'формат файла пропущен',
+        error: `ошибка обработки: ${out.error || 'неизвестная ошибка'}`,
+      };
+      setNotice(`Пересканирование «${out.path}»: ${labels[out.action] || out.action}`);
+      reloadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось пересканировать файл');
+    } finally {
+      setReprocessingId(null);
+    }
+  };
+
+  const loadDuplicates = async () => {
+    setDupsLoading(true);
+    setError(null);
+    try {
+      setDups(await api.adminLibraryDuplicates(50));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось проверить дубликаты');
+    } finally {
+      setDupsLoading(false);
     }
   };
 
@@ -268,6 +307,41 @@ export function AdminLibraryPage() {
         </div>
       )}
 
+      <div className="admin-panel">
+        <div className="section-header">
+          <h2>Дубликаты в библиотеке</h2>
+          <div className="spacer" />
+          <button className="btn small" disabled={dupsLoading} onClick={() => void loadDuplicates()}>
+            {dupsLoading ? 'Проверка…' : 'Найти дубликаты'}
+          </button>
+        </div>
+        <p className="track-sub">Только информационный отчёт: одинаковые ISRC или совпадающие название, исполнитель и длительность (±3 с). Треки автоматически не удаляются.</p>
+        {dups && (
+          <div>
+            <h3 style={{ fontSize: 15 }}>По ISRC ({dups.by_isrc?.length ?? 0})</h3>
+            {(dups.by_isrc?.length ?? 0) === 0 && <div className="empty-state">Групп с одинаковым ISRC не найдено.</div>}
+            {(dups.by_isrc ?? []).map((g) => (
+              <div className="admin-panel" key={`isrc-${g.key}`}>
+                <div className="track-title mono">ISRC: {g.key}</div>
+                {g.items.map((it) => (
+                  <div className="track-sub mono" key={it.id} style={{ whiteSpace: 'normal' }}>{it.title} — {it.artist} ({it.path})</div>
+                ))}
+              </div>
+            ))}
+            <h3 style={{ fontSize: 15 }}>По названию, исполнителю и длительности ({dups.by_metadata?.length ?? 0})</h3>
+            {(dups.by_metadata?.length ?? 0) === 0 && <div className="empty-state">Возможных дубликатов по метаданным не найдено.</div>}
+            {(dups.by_metadata ?? []).map((g) => (
+              <div className="admin-panel" key={`meta-${g.key}`}>
+                <div className="track-title">{g.key}</div>
+                {g.items.map((it) => (
+                  <div className="track-sub mono" key={it.id} style={{ whiteSpace: 'normal' }}>{it.album} · {it.path}</div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {metaFor && (
         <div className="modal-backdrop" onClick={() => setMetaFor(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Метаданные трека">
@@ -329,6 +403,9 @@ export function AdminLibraryPage() {
                   <td>
                     <div className="actions" style={{ justifyContent: 'flex-start' }}>
                       <button className="btn small" aria-label={`Метаданные: ${t.title || t.path}`} onClick={() => openMeta(t)}>Метаданные</button>
+                      <button className="btn small" aria-label={`Пересканировать: ${t.title || t.path}`} disabled={reprocessingId === t.id} onClick={() => void reprocessTrack(t)}>
+                        {reprocessingId === t.id ? 'Чтение…' : 'Пересканировать'}
+                      </button>
                       <button className="btn small ghost" aria-label={`Сбросить метаданные: ${t.title || t.path}`} onClick={() => resetMetadata(t)}>Сбросить</button>
                     </div>
                   </td>

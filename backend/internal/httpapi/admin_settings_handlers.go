@@ -48,5 +48,8 @@ func (s *Server) handleAdminSettings(w http.ResponseWriter, _ *http.Request) {
 		"ws_max_clients":            s.Config.WSMaxClients,
 		"history_retention_days":    s.Config.HistoryRetentionDays,
 		"scan_runs_retention_days":  s.Config.ScanRunsRetentionDays,
+		"scan_file_events_enabled":  !s.Config.ScanFileEventsDisabled,
+		"scan_event_debounce":       s.Config.ScanEventDebounce.String(),
+		"scan_file_timeout":         s.Config.ScanFileProbeTimeout.String(),
 	})
 }

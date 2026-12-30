@@ -962,8 +962,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         title: currentTrack.title,
         artist: currentTrack.artist,
         album: currentTrack.album,
-        artwork: coverUrl(currentTrack.cover_path)
-          ? [{ src: coverUrl(currentTrack.cover_path)!, sizes: '512x512', type: 'image/jpeg' }]
+        artwork: coverUrl(currentTrack.cover_path, 'l')
+          ? [{ src: coverUrl(currentTrack.cover_path, 'l')!, sizes: '1024x1024' }]
           : [],
       });
       navigator.mediaSession.setActionHandler('play', () => safePlay());

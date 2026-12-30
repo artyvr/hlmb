@@ -33,6 +33,11 @@ type Manager struct {
 	onComplete   func(*ScanSummary, error)
 	shuttingDown bool
 	runWG        sync.WaitGroup
+
+	incMu     sync.Mutex
+	eventsMu  sync.Mutex
+	watchOpts WatchOptions
+	events    *eventWatcher
 }
 
 func NewManager(store *Store, scanner *Scanner, logger *slog.Logger, interval time.Duration) *Manager {
@@ -91,6 +96,14 @@ func (m *Manager) Start(ctx context.Context) {
 		m.logger.Info("marked stale running scan runs as failed at startup", "count", n)
 	}
 	cancel()
+
+	if m.watchOpts.Enabled {
+		m.runWG.Add(1)
+		go func() {
+			defer m.runWG.Done()
+			m.runEventWatcher(lifeCtx)
+		}()
+	}
 
 	m.runWG.Add(1)
 	go func() {

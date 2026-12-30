@@ -62,6 +62,9 @@ func (s *Server) handleCreateRoot(w http.ResponseWriter, r *http.Request) {
 		s.handleServiceError(w, err)
 		return
 	}
+	if s.ScanManager != nil {
+		s.ScanManager.RefreshWatches()
+	}
 	s.Logger.Info("library root created", "admin_id", CurrentUser(r).ID, "root_id", root.ID, "path", root.Path)
 	s.publishEvent("library.root.updated", map[string]any{"id": root.ID, "label": root.Label, "is_enabled": root.IsEnabled})
 	writeJSON(w, http.StatusCreated, root)
@@ -89,6 +92,9 @@ func (s *Server) handleUpdateRoot(w http.ResponseWriter, r *http.Request) {
 		s.handleServiceError(w, err)
 		return
 	}
+	if s.ScanManager != nil {
+		s.ScanManager.RefreshWatches()
+	}
 	s.Logger.Info("library root updated", "admin_id", CurrentUser(r).ID, "root_id", id)
 	s.publishEvent("library.root.updated", map[string]any{"id": root.ID, "label": root.Label, "is_enabled": root.IsEnabled})
 	writeJSON(w, http.StatusOK, root)
@@ -103,6 +109,9 @@ func (s *Server) handleDeleteRoot(w http.ResponseWriter, r *http.Request) {
 	if err := s.Library.DeleteRoot(r.Context(), id); err != nil {
 		s.handleServiceError(w, err)
 		return
+	}
+	if s.ScanManager != nil {
+		s.ScanManager.RefreshWatches()
 	}
 	s.Logger.Info("library root deleted", "admin_id", CurrentUser(r).ID, "root_id", id)
 	s.publishEvent("library.root.updated", map[string]any{"id": id, "label": "", "is_enabled": false, "deleted": true})
@@ -150,7 +159,11 @@ func (s *Server) handleScanStatus(w http.ResponseWriter, r *http.Request) {
 	if len(runs) > 0 {
 		lastRun = &runs[0]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"running": running, "last_run": lastRun})
+	watchMode := "off"
+	if s.ScanManager != nil {
+		watchMode = s.ScanManager.WatchMode()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"running": running, "last_run": lastRun, "watch_mode": watchMode})
 }
 
 func (s *Server) handleListScanRuns(w http.ResponseWriter, r *http.Request) {
@@ -280,12 +293,27 @@ func (s *Server) handleGetCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := chi.URLParam(r, "name")
-	path, err := s.Covers.Path(name)
+	path, ct, err := s.Covers.Variant(name, r.URL.Query().Get("size"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "validation_error", "invalid cover name")
+		if errors.Is(err, library.ErrInvalidCover) {
+			writeError(w, http.StatusBadRequest, "validation_error", "invalid cover name or size")
+			return
+		}
+		if os.IsNotExist(err) {
+			writeError(w, http.StatusNotFound, "not_found", "cover not found")
+			return
+		}
+		s.handleServiceError(w, err)
 		return
 	}
 	f, err := os.Open(path)
+	if err != nil {
+		// Fallback to original if a cached variant was removed externally.
+		if origP, perr := s.Covers.Path(name); perr == nil && origP != path {
+			path = origP
+			f, err = os.Open(path)
+		}
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeError(w, http.StatusNotFound, "not_found", "cover not found")
@@ -300,20 +328,105 @@ func (s *Server) handleGetCover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "cover not found")
 		return
 	}
-	contentType := "application/octet-stream"
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".jpg", ".jpeg":
-		contentType = "image/jpeg"
-	case ".png":
-		contentType = "image/png"
-	case ".webp":
-		contentType = "image/webp"
-	case ".gif":
-		contentType = "image/gif"
+	base := filepath.Base(path)
+	ct = coverMIMEForExt(strings.ToLower(filepath.Ext(base)))
+	etag := `"` + strings.TrimSuffix(base, filepath.Ext(base)) + `"`
+
+	h := w.Header()
+	h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("ETag", etag)
+	if ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Type", ct)
 	http.ServeContent(w, r, name, st.ModTime(), f)
+}
+
+func coverMIMEForExt(ext string) string {
+	switch ext {
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	}
+	return "application/octet-stream"
+}
+
+func ifNoneMatchSatisfied(header, etag string) bool {
+	if header == "" {
+		return false
+	}
+	for _, part := range strings.Split(header, ",") {
+		tok := strings.TrimSpace(part)
+		if tok == "*" || tok == etag || strings.TrimPrefix(tok, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+type reprocessRequest struct {
+	TrackID *uuid.UUID `json:"track_id"`
+	RootID  *uuid.UUID `json:"root_id"`
+	Path    string     `json:"path"`
+}
+
+// handleAdminReprocess forces re-extraction of one specific file by track_id or by (root_id, relative path).
+// User metadata overrides are preserved; file-level tag/probe failures are returned in the result and
+// recorded in scan_errors without failing the request with HTTP 500.
+func (s *Server) handleAdminReprocess(w http.ResponseWriter, r *http.Request) {
+	var req reprocessRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeValidationError(w, err)
+		return
+	}
+	if s.ScanManager == nil {
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable", "scan manager is not configured")
+		return
+	}
+	var out *library.FilePathOutcome
+	var err error
+	switch {
+	case req.TrackID != nil && req.RootID == nil:
+		out, err = s.ScanManager.ReprocessTrack(r.Context(), *req.TrackID)
+	case req.TrackID == nil && req.RootID != nil && strings.TrimSpace(req.Path) != "":
+		out, err = s.ScanManager.ReprocessPath(r.Context(), *req.RootID, req.Path)
+	default:
+		writeValidationError(w, errors.New("provide either track_id or both root_id and path"))
+		return
+	}
+	if err != nil {
+		s.handleServiceError(w, err)
+		return
+	}
+	s.Logger.Info("track file reprocessed", "admin_id", CurrentUser(r).ID, "action", out.Action, "path", out.Rel)
+	if out.TrackID != nil && (out.Action == "added" || out.Action == "updated") {
+		s.publishEvent("library.track.updated", map[string]any{"id": out.TrackID.String()})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleAdminLibraryDuplicates(w http.ResponseWriter, r *http.Request) {
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 200 {
+			writeValidationError(w, errors.New("limit must be between 1 and 200"))
+			return
+		}
+		limit = n
+	}
+	rep, err := s.Library.ListDuplicateGroups(r.Context(), limit)
+	if err != nil {
+		s.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
 }

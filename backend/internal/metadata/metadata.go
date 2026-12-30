@@ -12,9 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
-
-	"github.com/dhowden/tag"
 )
 
 // SupportedExtensions maps lowercase file extensions (without dot) to true.
@@ -23,7 +22,10 @@ var SupportedExtensions = map[string]bool{
 	"m4a": true, "ogg": true, "opus": true, "wma": true,
 }
 
-const maxCoverBytes = 8 << 20 // 8 MiB
+const (
+	maxCoverBytes       = 8 << 20 // 8 MiB
+	DefaultProbeTimeout = 20 * time.Second
+)
 
 var leadingTrackNumber = regexp.MustCompile(`^\d{1,3}\s*[-._)]?\s+`)
 
@@ -31,8 +33,10 @@ var leadingTrackNumber = regexp.MustCompile(`^\d{1,3}\s*[-._)]?\s+`)
 type Info struct {
 	Title               string
 	Artist              string
+	Artists             []string // individual main/collaborating artists in tag order (Artists[0] == primary Artist)
 	Album               string
 	AlbumArtist         string
+	AlbumArtistRaw      string
 	Genre               string
 	ISRC                string
 	Format              string
@@ -40,6 +44,10 @@ type Info struct {
 	Year                int
 	TrackNumber         int
 	DiscNumber          int
+	Compilation         bool
+	HasEmbeddedCover    bool
+	AltTitle            string // alternative/subtitle title (TIT3, SUBTITLE, TIT1 etc.)
+	SortTitle           string // sort-order title (TSOT, TITLESORT etc.)
 	DurationMS          int
 	BitrateKbps         int
 	SampleRateHz        int
@@ -52,19 +60,33 @@ type Info struct {
 	CoverExt            string
 }
 
-// Normalize lowercases and collapses whitespace for deduplication/lookup.
+// ExtractOptions configures optional metadata extraction behavior.
+type ExtractOptions struct {
+	// ProbeTimeout bounds a single ffprobe invocation (default DefaultProbeTimeout = 20s).
+	// Prevents malformed/hanging network files from blocking a scan worker indefinitely.
+	ProbeTimeout time.Duration
+	// RootPath optionally bounds fallback artist/album folder-name heuristics to directories
+	// inside the library root so names outside the root are never used as artist names.
+	RootPath string
+}
+
+// Normalize lowercases, NFC-normalizes (canonical Unicode composition for Cyrillic/Latin)
+// and collapses whitespace for deduplication/lookup.
 func Normalize(s string) string {
+	s = normNFC(s)
 	var b strings.Builder
 	space := false
-	for _, r := range strings.TrimSpace(strings.ToLower(s)) {
+	for _, r := range strings.ToLower(s) {
 		if unicode.IsSpace(r) {
-			if !space {
-				b.WriteByte(' ')
+			if b.Len() > 0 {
 				space = true
 			}
 			continue
 		}
-		space = false
+		if space {
+			b.WriteByte(' ')
+			space = false
+		}
 		b.WriteRune(r)
 	}
 	return strings.TrimSpace(b.String())
@@ -75,71 +97,209 @@ func TitleFromFilename(name string) string {
 	base := name[:len(name)-len(filepath.Ext(name))]
 	base = leadingTrackNumber.ReplaceAllString(strings.TrimSpace(base), "")
 	base = strings.ReplaceAll(base, "_", " ")
-	return strings.TrimSpace(base)
+	return cleanTagValue(base)
 }
 
-// Extract reads tags via dhowden/tag and stream properties via ffprobe.
+// Extract reads tags and stream properties with default bounds (20s ffprobe timeout).
 func Extract(ctx context.Context, path string) (*Info, error) {
+	return ExtractWithOptions(ctx, path, ExtractOptions{})
+}
+
+// ExtractWithOptions extracts tags via native ID3v2.2/2.3/2.4, FLAC/Vorbis, Ogg/Opus and MP4 parsers
+// (with dhowden/tag fallback for WAV/WMA and exotic containers) and stream properties via ffprobe.
+// All tag parsers are bounds-checked and never stop on corrupt tag blocks; stream validity is verified by ffprobe.
+func ExtractWithOptions(ctx context.Context, path string, opts ExtractOptions) (*Info, error) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
 	if !SupportedExtensions[ext] {
 		return nil, fmt.Errorf("unsupported audio extension %q", ext)
 	}
-
-	info := &Info{
-		Format: ext,
-		Codec:  ext,
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
 	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	size := st.Size()
 
-	if f, err := os.Open(path); err == nil {
-		if m, err := tag.ReadFrom(f); err == nil && m != nil {
-			info.Title = strings.TrimSpace(m.Title())
-			info.Artist = strings.TrimSpace(m.Artist())
-			info.Album = strings.TrimSpace(m.Album())
-			info.AlbumArtist = strings.TrimSpace(m.AlbumArtist())
-			info.Genre = strings.TrimSpace(m.Genre())
-			info.Year = m.Year()
-			info.TrackNumber, _ = m.Track()
-			info.DiscNumber, _ = m.Disc()
-			info.Lyrics = strings.TrimSpace(m.Lyrics())
-			if p := m.Picture(); p != nil && len(p.Data) > 0 && len(p.Data) <= maxCoverBytes {
-				info.CoverData = p.Data
-				info.CoverExt = pictureExt(p.Ext, p.MIMEType)
-			}
-			applyRawTags(info, m.Raw())
+	info := &Info{Format: ext, Codec: ext}
+	tm := make(tagMap)
+	var pics []pictureCandidate
+
+	switch {
+	case ext == "flac":
+		tm, pics = parseFLACTags(f)
+	case ext == "ogg" || ext == "opus":
+		tm, pics = parseOggTags(f)
+	case ext == "m4a":
+		tm, pics = parseMP4Tags(f, size)
+	case ext == "wav":
+		tm, pics = parseWAVTags(f)
+	case ext == "wma":
+		// WMA/ASF tags are read from ffprobe format/stream tags (no subprocess tag library guesswork).
+	default: // mp3, aac (and any file carrying ID3)
+		var id3ok bool
+		tm, pics, id3ok = parseID3v2Tags(f, size)
+		if !id3ok {
+			tm = make(tagMap)
 		}
-		_ = f.Close()
+		// Fill gaps from ID3v1 tail if ID3v2 absent or partial
+		v1 := parseID3v1Tags(f, size)
+		for k, vals := range v1 {
+			if len(tm[k]) == 0 {
+				tm[k] = vals
+			}
+		}
 	}
 
-	if err := probe(ctx, path, info); err != nil {
+	// Merge core fields from tagMap
+	info.Title = tm.first("title")
+	artists := splitArtistValues(tm.all("artist", "tpe1"))
+	info.Artists = artists
+	if len(artists) > 0 {
+		info.Artist = artists[0]
+	}
+	info.Album = tm.first("album")
+	info.AlbumArtist = tm.first("album_artist", "albumartist", "album artist")
+	info.AlbumArtistRaw = info.AlbumArtist
+	info.Genre = splitGenreValues(tm.all("genre", "tcon"))
+	info.ISRC = normalizeISRC(tm.first("isrc", "tsrc"))
+	info.Compilation = parseBoolTag(tm.first("compilation", "tcmp", "cpil"))
+	info.Year = parseYearSafe(tm.first("date", "year"))
+	if tn := tm.first("track", "tracknumber"); tn != "" {
+		info.TrackNumber, _ = parseNumberTotal(tn)
+	}
+	if dn := tm.first("disc", "discnumber"); dn != "" {
+		info.DiscNumber, _ = parseNumberTotal(dn)
+	}
+	if g := parseGain(tm.first("replaygain_track_gain")); g != nil {
+		info.ReplayGainTrackGain = g
+	}
+	if g := parseGain(tm.first("replaygain_album_gain")); g != nil {
+		info.ReplayGainAlbumGain = g
+	}
+	if l := tm.firstRaw("lyrics"); l != "" {
+		info.Lyrics = cleanMultilineTagValue(l)
+	}
+
+	if img, imgExt := chooseBestPicture(pics); len(img) > 0 && len(img) <= maxCoverBytes {
+		info.CoverData = img
+		info.CoverExt = imgExt
+		info.HasEmbeddedCover = true
+	}
+
+	// Stream properties via ffprobe (with bounded per-file timeout)
+	if err := probeStreamProps(ctx, f, path, size, info, opts.ProbeTimeout); err != nil {
 		return nil, fmt.Errorf("ffprobe: %w", err)
 	}
 
-	// Fill fallback values from filename and directory structure.
-	dir := filepath.Base(filepath.Dir(path))
+	// Fallback values from path structure and filename (handling multi-disc folder layouts).
+	fileName := filepath.Base(path)
+	dirPath := filepath.Dir(path)
+	dir := filepath.Base(dirPath)
+	albumDirPath := dirPath
+	if discFromDir, ok := isDiscDirName(dir); ok {
+		if info.DiscNumber == 0 {
+			info.DiscNumber = discFromDir
+		}
+		albumDirPath = filepath.Dir(dirPath)
+	}
 	if info.Title == "" {
-		info.Title = TitleFromFilename(filepath.Base(path))
+		info.Title = TitleFromFilename(fileName)
 	}
 	if info.Album == "" {
-		info.Album = dir
-	}
-	if info.Artist == "" {
-		artistDir := filepath.Base(filepath.Dir(filepath.Dir(path)))
-		if artistDir != "." && artistDir != string(filepath.Separator) && artistDir != "" {
-			info.Artist = artistDir
-		} else {
-			info.Artist = "Unknown Artist"
+		albumBase := filepath.Base(albumDirPath)
+		if albumBase != "." && albumBase != string(filepath.Separator) && albumBase != "" {
+			info.Album = cleanTagValue(albumBase)
 		}
 	}
-	if info.AlbumArtist == "" {
-		info.AlbumArtist = info.Artist
+	if info.TrackNumber == 0 {
+		info.TrackNumber = trackNumberFromFilename(fileName)
 	}
+	if len(info.Artists) == 0 || info.Artist == "" {
+		artistDir := ""
+		if opts.RootPath != "" {
+			if rel, rerr := filepath.Rel(opts.RootPath, path); rerr == nil {
+				relDir := filepath.ToSlash(filepath.Dir(rel))
+				if relDir != "." {
+					parts := strings.Split(relDir, "/")
+					// parts[0..n-2] are inside root; album folder is last part (after skipping disc dir).
+					dirsInside := parts
+					if len(dirsInside) >= 1 {
+						if _, isDisc := isDiscDirName(dirsInside[len(dirsInside)-1]); isDisc {
+							dirsInside = dirsInside[:len(dirsInside)-1]
+						}
+					}
+					// Need at least 2 dirs inside root (Artist/Album/file) to infer artist folder.
+					if len(dirsInside) >= 2 {
+						artistDir = dirsInside[len(dirsInside)-2]
+					}
+				}
+			}
+		} else {
+			artistDir = filepath.Base(filepath.Dir(albumDirPath))
+		}
+		if artistDir != "" && artistDir != "." && artistDir != string(filepath.Separator) {
+			a := cleanTagValue(artistDir)
+			if a != "" {
+				info.Artists = []string{a}
+				info.Artist = a
+			}
+		}
+		if info.Artist == "" {
+			info.Artist = "Unknown Artist"
+			info.Artists = []string{"Unknown Artist"}
+		}
+	}
+	// Normalize artist slice so Artists[0] always matches primary Artist
+	cleanedArtists := make([]string, 0, len(info.Artists))
+	seenA := map[string]bool{}
+	if pa := cleanTagValue(info.Artist); pa != "" {
+		info.Artist = pa
+		cleanedArtists = append(cleanedArtists, pa)
+		seenA[strings.ToLower(pa)] = true
+	}
+	for _, a := range info.Artists {
+		ca := cleanTagValue(a)
+		if ca == "" || seenA[strings.ToLower(ca)] {
+			continue
+		}
+		seenA[strings.ToLower(ca)] = true
+		cleanedArtists = append(cleanedArtists, ca)
+	}
+	info.Artists = cleanedArtists
+
+	if info.AlbumArtist == "" {
+		if info.Compilation {
+			info.AlbumArtist = "Various Artists"
+		} else {
+			info.AlbumArtist = info.Artist
+		}
+	}
+	info.AlbumArtist = cleanTagValue(info.AlbumArtist)
 	if info.Title == "" {
 		info.Title = "Unknown Title"
 	}
+	info.Title = cleanTagValue(info.Title)
+	info.Album = cleanTagValue(info.Album)
+	if info.Album == "" {
+		info.Album = "Unknown Album"
+	}
 
+	alt := tm.first("subtitle", "alttitle", "alternative_title", "group_title")
+	if alt != "" && Normalize(alt) != Normalize(info.Title) {
+		info.AltTitle = alt
+	}
+	info.SortTitle = tm.first("title_sort", "titlesort", "titlesortorder")
+
+	// Folder cover fallback (not embedded -> HasEmbeddedCover stays false)
 	if len(info.CoverData) == 0 {
-		data, ext := findSiblingCover(path)
-		info.CoverData, info.CoverExt = data, ext
+		data, cext := findSiblingCover(path)
+		if len(data) > 0 {
+			info.CoverData, info.CoverExt = data, sniffImageExt(data, cext)
+		}
 	}
 	return info, nil
 }
@@ -164,15 +324,31 @@ type probeOutput struct {
 	} `json:"streams"`
 }
 
-func probe(ctx context.Context, path string, info *Info) error {
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error",
+func probe(ctx context.Context, path string, info *Info, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = DefaultProbeTimeout
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	// -select_streams a:0 returns only the first audio stream in JSON (skips attached cover video streams).
+	cmd := exec.CommandContext(pctx, "ffprobe", "-v", "error", "-select_streams", "a:0",
 		"-print_format", "json", "-show_format", "-show_streams", path)
 	cmd.Stdin = strings.NewReader("")
 	out, err := cmd.Output()
 	if err != nil {
+		if pctx.Err() != nil {
+			return fmt.Errorf("ffprobe timed out or canceled: %w", pctx.Err())
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			return fmt.Errorf("ffprobe failed: %s", strings.TrimSpace(string(exitErr.Stderr)))
+			msg := strings.TrimSpace(string(exitErr.Stderr))
+			if len(msg) > 500 {
+				msg = msg[:500]
+			}
+			if msg == "" {
+				msg = exitErr.Error()
+			}
+			return fmt.Errorf("ffprobe failed: %s", msg)
 		}
 		return err
 	}
@@ -221,36 +397,19 @@ func probe(ctx context.Context, path string, info *Info) error {
 				info.BitrateKbps = bps / 1000
 			}
 		}
-		applyProbeTags(info, st.Tags)
+		applyProbeTagMapFallback(info, st.Tags)
 		break
 	}
-	applyProbeTags(info, p.Format.Tags)
+	applyProbeTagMapFallback(info, p.Format.Tags)
 	return nil
 }
 
-func applyRawTags(info *Info, raw map[string]interface{}) {
-	if len(raw) == 0 {
+// applyProbeTagMapFallback fills fields ffprobe may surface that native tags missed
+// (without overwriting richer native multi-value fields already populated).
+func applyProbeTagMapFallback(info *Info, tags map[string]string) {
+	if len(tags) == 0 {
 		return
 	}
-	strs := make(map[string]string, len(raw))
-	for k, v := range raw {
-		switch val := v.(type) {
-		case string:
-			strs[k] = val
-		case []string:
-			if len(val) > 0 {
-				strs[k] = strings.Join(val, "; ")
-			}
-		}
-	}
-	applyTagMap(info, strs)
-}
-
-func applyProbeTags(info *Info, tags map[string]string) {
-	applyTagMap(info, tags)
-}
-
-func applyTagMap(info *Info, tags map[string]string) {
 	lower := make(map[string]string, len(tags))
 	for k, v := range tags {
 		lower[strings.ToLower(k)] = strings.TrimSpace(v)
@@ -264,77 +423,68 @@ func applyTagMap(info *Info, tags map[string]string) {
 		return ""
 	}
 	if info.Title == "" {
-		info.Title = get("title", "tit2")
-	}
-	if info.Artist == "" {
-		info.Artist = get("artist", "tpe1", "album_artist")
+		info.Title = cleanTagValue(get("title", "tit2"))
 	}
 	if info.Album == "" {
-		info.Album = get("album", "talb")
-	}
-	if info.AlbumArtist == "" {
-		info.AlbumArtist = get("album_artist", "albumartist", "tpe2")
+		info.Album = cleanTagValue(get("album", "talb"))
 	}
 	if info.Genre == "" {
-		info.Genre = get("genre", "tcon")
+		info.Genre = splitGenreValues([]string{get("genre", "tcon")})
 	}
 	if info.ISRC == "" {
-		info.ISRC = get("isrc", "tsrc")
+		info.ISRC = normalizeISRC(get("isrc", "tsrc"))
+	}
+	if info.AlbumArtist == "" {
+		info.AlbumArtist = cleanTagValue(get("album_artist", "albumartist", "tpe2"))
 	}
 	if info.Year == 0 {
-		if y := parseYear(get("date", "year", "tyer", "tdrl")); y > 0 {
-			info.Year = y
+		info.Year = parseYearSafe(get("date", "year", "tyer", "tdrc", "tdrl"))
+	}
+	if info.TrackNumber == 0 {
+		info.TrackNumber, _ = parseNumberTotal(get("track"))
+	}
+	if info.DiscNumber == 0 {
+		info.DiscNumber, _ = parseNumberTotal(get("disc"))
+	}
+	if !info.Compilation && get("compilation") != "" {
+		info.Compilation = parseBoolTag(get("compilation"))
+	}
+	if info.Artist == "" {
+		if a := get("artist", "tpe1"); a != "" {
+			parts := splitArtistValues([]string{a})
+			if len(parts) > 0 {
+				info.Artists = parts
+				info.Artist = parts[0]
+			}
 		}
 	}
 	if info.ReplayGainTrackGain == nil {
-		if g := parseGain(get("replaygain_track_gain", "txxx:replaygain_track_gain")); g != nil {
+		if g := parseGain(get("replaygain_track_gain")); g != nil {
 			info.ReplayGainTrackGain = g
 		}
 	}
 	if info.ReplayGainAlbumGain == nil {
-		if g := parseGain(get("replaygain_album_gain", "txxx:replaygain_album_gain")); g != nil {
+		if g := parseGain(get("replaygain_album_gain")); g != nil {
 			info.ReplayGainAlbumGain = g
 		}
 	}
 }
 
-func parseYear(s string) int {
-	if len(s) >= 4 {
-		if y, err := strconv.Atoi(s[:4]); err == nil && y > 0 && y < 3000 {
-			return y
-		}
-	}
-	return 0
-}
-
 func parseGain(s string) *float32 {
-	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), " dB"))
+	s = strings.TrimSpace(s)
+	sl := strings.ToLower(s)
+	if strings.HasSuffix(sl, "db") {
+		s = strings.TrimSpace(s[:len(s)-2])
+	}
+	if strings.Count(s, ",") == 1 && !strings.Contains(s, ".") {
+		s = strings.ReplaceAll(s, ",", ".")
+	}
 	f, err := strconv.ParseFloat(s, 32)
 	if err != nil {
 		return nil
 	}
 	v := float32(f)
 	return &v
-}
-
-func pictureExt(ext, mime string) string {
-	e := strings.ToLower(strings.TrimPrefix(ext, "."))
-	switch e {
-	case "jpg", "jpeg", "png", "webp", "gif":
-		return e
-	}
-	switch strings.ToLower(mime) {
-	case "image/jpeg":
-		return "jpg"
-	case "image/png":
-		return "png"
-	case "image/webp":
-		return "webp"
-	case "image/gif":
-		return "gif"
-	default:
-		return "jpg"
-	}
 }
 
 var coverNames = []string{

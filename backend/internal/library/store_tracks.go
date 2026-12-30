@@ -447,7 +447,7 @@ func (s *Store) ResetTrackMetadataOverrides(ctx context.Context, id uuid.UUID) e
 	var statMtime time.Time = mtime
 	if root, rerr := s.GetRoot(ctx, rootID); rerr == nil {
 		if full, jerr := SafeJoin(root.Path, rel); jerr == nil {
-			if info, xerr := metadata.Extract(ctx, full); xerr == nil {
+			if info, xerr := metadata.ExtractWithOptions(ctx, full, metadata.ExtractOptions{RootPath: root.Path}); xerr == nil {
 				tagInfo = info
 				if fi, serr := os.Stat(full); serr == nil {
 					statSize = fi.Size()
@@ -506,6 +506,7 @@ func applyOverrides(info *metadata.Info, raw []byte) {
 	}
 	if v, ok := ov["artist"].(string); ok && strings.TrimSpace(v) != "" {
 		info.Artist = cleanDBText(v, 1024)
+		info.Artists = []string{info.Artist}
 	}
 	if v, ok := ov["album"].(string); ok && strings.TrimSpace(v) != "" {
 		info.Album = cleanDBText(v, 1024)

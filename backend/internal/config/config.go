@@ -56,6 +56,9 @@ type Config struct {
 	AuthRateLimitPerMin     int
 	ScanWorkers             int
 	ScanBatchSize           int
+	ScanFileEventsDisabled  bool
+	ScanEventDebounce       time.Duration
+	ScanFileProbeTimeout    time.Duration
 	TranscodeMaxConcurrency int
 	TranscodeTimeout        time.Duration
 	TranscodeCacheMaxMB     int
@@ -106,6 +109,9 @@ func Load() (Config, error) {
 		AuthRateLimitPerMin:     60,
 		ScanWorkers:             4,
 		ScanBatchSize:           64,
+		ScanEventDebounce:       time.Second,
+		ScanFileProbeTimeout:    20 * time.Second,
+		ScanFileEventsDisabled:  !getBool("MUSICBOX_SCAN_FILE_EVENTS", true),
 		TranscodeMaxConcurrency: 2,
 		TranscodeTimeout:        5 * time.Minute,
 		TranscodeCacheMaxMB:     2048,
@@ -137,6 +143,8 @@ func Load() (Config, error) {
 		{"MUSICBOX_TRANSCODE_TIMEOUT", &cfg.TranscodeTimeout},
 		{"MUSICBOX_TRANSCODE_CACHE_MAX_AGE", &cfg.TranscodeCacheMaxAge},
 		{"MUSICBOX_SCAN_INTERVAL", &cfg.ScanInterval},
+		{"MUSICBOX_SCAN_EVENT_DEBOUNCE", &cfg.ScanEventDebounce},
+		{"MUSICBOX_SCAN_FILE_TIMEOUT", &cfg.ScanFileProbeTimeout},
 		{"MUSICBOX_DB_MAX_CONN_LIFETIME", &cfg.DBConnMaxLifetime},
 		{"MUSICBOX_DB_MAX_CONN_IDLE_TIME", &cfg.DBConnMaxIdleTime},
 		{"MUSICBOX_DB_HEALTH_CHECK_PERIOD", &cfg.DBHealthCheckPeriod},
@@ -236,6 +244,12 @@ func (c Config) WithDefaults() Config {
 	}
 	if c.ScanBatchSize <= 0 {
 		c.ScanBatchSize = 64
+	}
+	if c.ScanEventDebounce <= 0 {
+		c.ScanEventDebounce = time.Second
+	}
+	if c.ScanFileProbeTimeout <= 0 {
+		c.ScanFileProbeTimeout = 20 * time.Second
 	}
 	if c.TranscodeMaxConcurrency <= 0 {
 		c.TranscodeMaxConcurrency = 2
@@ -419,6 +433,12 @@ func (c Config) Validate() error {
 	}
 	if c.ScanRunsRetentionDays < 0 {
 		errs = append(errs, errors.New("MUSICBOX_SCAN_RUNS_RETENTION_DAYS must be >= 0"))
+	}
+	if c.ScanEventDebounce < 0 {
+		errs = append(errs, errors.New("MUSICBOX_SCAN_EVENT_DEBOUNCE must be >= 0"))
+	}
+	if c.ScanFileProbeTimeout < 0 {
+		errs = append(errs, errors.New("MUSICBOX_SCAN_FILE_TIMEOUT must be >= 0"))
 	}
 
 	if (c.AdminUsername == "") != (c.AdminPassword == "") {

@@ -362,6 +362,35 @@ function normalizePlaylistTrack(raw: PlaylistTrackEntry): Track {
   };
 }
 
+export interface FilePathOutcome {
+  path: string;
+  action: 'added' | 'updated' | 'missing' | 'unchanged' | 'skipped' | 'error' | string;
+  track_id?: string;
+  error?: string;
+}
+
+export interface DuplicateTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  path: string;
+  duration_ms: number;
+  file_size: number;
+  isrc?: string;
+}
+
+export interface DuplicateGroup {
+  key: string;
+  kind: 'isrc' | 'metadata' | string;
+  items: DuplicateTrack[];
+}
+
+export interface DuplicateReport {
+  by_isrc: DuplicateGroup[];
+  by_metadata: DuplicateGroup[];
+}
+
 export interface TrackMetadataPatch {
   title?: string;
   artist?: string;
@@ -430,7 +459,7 @@ export const api = {
       body: rootId ? { root_id: rootId } : {},
       timeoutMs: SCAN_TIMEOUT_MS,
     }),
-  adminScanStatus: () => request<{ running: boolean; last_run: ScanRun | null }>('/admin/library/scan/status'),
+  adminScanStatus: () => request<{ running: boolean; last_run: ScanRun | null; watch_mode?: string }>('/admin/library/scan/status'),
   adminScanRuns: (limit = 50) => request<{ items: ScanRun[] }>(`/admin/library/scan/runs${qs({ limit })}`),
   adminScanErrors: (runId: string) => request<{ items: ScanError[] }>(`/admin/library/scan/runs/${runId}/errors`),
   adminLibraryStats: () => request<LibraryStats>('/admin/library/stats'),
@@ -439,6 +468,10 @@ export const api = {
     request<AdminTrackInfo>(`/admin/library/tracks/${trackId}/metadata`, { method: 'PATCH', body: patch }),
   adminResetMetadata: (trackId: string) =>
     request<void>(`/admin/library/tracks/${trackId}/metadata`, { method: 'DELETE' }),
+  adminReprocessFile: (body: { track_id?: string; root_id?: string; path?: string }) =>
+    request<FilePathOutcome>('/admin/library/reprocess', { method: 'POST', body }),
+  adminLibraryDuplicates: (limit = 50) =>
+    request<DuplicateReport>(`/admin/library/duplicates${qs({ limit })}`),
 
   // Catalog
   listTracks: (params: Record<string, string | number | undefined> = {}, signal?: AbortSignal) =>
@@ -560,13 +593,15 @@ export async function probeStream(
 
 const COVER_NAME_RE = /^[a-fA-F0-9]{64}\.(?:jpg|jpeg|png|webp|gif)$/i;
 
-export function coverUrl(coverPath?: string): string | undefined {
+export function coverUrl(coverPath?: string, size?: 's' | 'm' | 'l'): string | undefined {
   if (!coverPath || typeof coverPath !== 'string') return undefined;
   const trimmed = coverPath.trim();
   if (!trimmed || trimmed.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return undefined;
   const name = trimmed.split(/[\\/]/).pop() ?? '';
   if (!COVER_NAME_RE.test(name)) return undefined;
-  return `${API_BASE}/covers/${encodeURIComponent(name)}`;
+  const base = `${API_BASE}/covers/${encodeURIComponent(name)}`;
+  if (size === 's' || size === 'm' || size === 'l') return `${base}?size=${size}`;
+  return base;
 }
 
 export function formatLyricsLines(content: string): LRCLine[] {

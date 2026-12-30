@@ -20,7 +20,7 @@ export function AlbumDetailPage() {
   return (
     <div className="content">
       <div className="detail-header">
-        <Cover path={album.cover_path} alt={album.title} className="detail-cover" />
+        <Cover path={album.cover_path} alt={album.title} className="detail-cover" size="m" />
         <div className="detail-info">
           <div className="eyebrow">Альбом</div>
           <h1>{album.title}</h1>

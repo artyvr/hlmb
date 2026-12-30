@@ -307,8 +307,8 @@ func TestMigration000003UpDownUpOnScratchDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err != nil {
 		t.Fatal(err)
 	}
-	if version != 5 || dirty {
-		t.Fatalf("migration version = %d dirty=%v, want version 5 clean", version, dirty)
+	if version != 6 || dirty {
+		t.Fatalf("migration version = %d dirty=%v, want version 6 clean", version, dirty)
 	}
 
 	newIndexes := []string{

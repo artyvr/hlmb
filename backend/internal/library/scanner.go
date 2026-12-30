@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -30,6 +32,26 @@ type Scanner struct {
 	logger    *slog.Logger
 	workers   int
 	batchSize int
+
+	// dbMu serializes DB batch upsert transactions across roots scanned concurrently.
+	dbMu sync.Mutex
+
+	probeTimeout time.Duration
+
+	// badFiles caches unchanged files that failed extraction/probe so periodic scans don't
+	// repeatedly spawn ffprobe on the same broken file and flood scan_errors.
+	// Bounded in memory to 50,000 entries; entries are invalidated by mtime/size change or manual force.
+	badMu    sync.RWMutex
+	badFiles map[[32]byte]badFileEntry
+
+	errRunMu sync.Mutex
+	errRunID uuid.UUID
+	errRunAt time.Time
+}
+
+type badFileEntry struct {
+	size  int64
+	mtime time.Time
 }
 
 // NewScanner constructs a scanner with a bounded metadata worker pool.
@@ -48,7 +70,29 @@ func NewScanner(store *Store, covers *CoverCache, logger *slog.Logger, workers i
 	if bs > 1000 {
 		bs = 1000
 	}
-	return &Scanner{store: store, covers: covers, logger: logger, workers: workers, batchSize: bs}
+	return &Scanner{
+		store:        store,
+		covers:       covers,
+		logger:       logger,
+		workers:      workers,
+		batchSize:    bs,
+		probeTimeout: metadata.DefaultProbeTimeout,
+		badFiles:     make(map[[32]byte]badFileEntry),
+	}
+}
+
+// SetProbeTimeout configures the maximum duration of a single ffprobe fallback invocation.
+func (s *Scanner) SetProbeTimeout(d time.Duration) {
+	if d > 0 {
+		s.probeTimeout = d
+	}
+}
+
+func (s *Scanner) effectiveProbeTimeout() time.Duration {
+	if s.probeTimeout <= 0 {
+		return metadata.DefaultProbeTimeout
+	}
+	return s.probeTimeout
 }
 
 // ScanSummary reports the outcome of a scan execution.
@@ -66,6 +110,7 @@ type counters struct {
 type fileJob struct {
 	rel     string
 	hexHash string
+	hash    [32]byte
 	size    int64
 	mtime   time.Time
 }
@@ -82,8 +127,15 @@ type walkOutcome struct {
 	failed bool
 }
 
+type rootResult struct {
+	removed int
+	err     error
+}
+
 // Scan scans the given roots and records a scan run.
 // Absent tracks are only reconciled when a root's entire walk and DB writes succeeded.
+// Multiple roots are scanned concurrently (up to min(len(roots), min(4, workers))) for filesystem walk
+// and metadata extraction while DB batch writes are serialized per scanner for deadlock-free commits.
 func (s *Scanner) Scan(ctx context.Context, roots []Root) (*ScanSummary, error) {
 	if len(roots) == 0 {
 		return nil, nil
@@ -98,20 +150,40 @@ func (s *Scanner) Scan(ctx context.Context, roots []Root) (*ScanSummary, error) 
 		return nil, fmt.Errorf("start scan run: %w", err)
 	}
 	c := &counters{}
+	results := make([]rootResult, len(roots))
+
+	parallelism := s.workers
+	if parallelism > 4 {
+		parallelism = 4
+	}
+	if parallelism < 1 {
+		parallelism = 1
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, parallelism)
+	for i := range roots {
+		if ctx.Err() != nil {
+			results[i].err = ctx.Err()
+			continue
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			n, err := s.scanRoot(ctx, run.ID, roots[idx], c)
+			results[idx] = rootResult{removed: n, err: err}
+		}(i)
+	}
+	wg.Wait()
+
 	removed := 0
 	var scanErr error
-
-	for _, root := range roots {
-		if err := ctx.Err(); err != nil {
-			scanErr = err
-			break
-		}
-		n, err := s.scanRoot(ctx, run.ID, root, c)
-		removed += n
-		if err != nil {
-			if scanErr == nil {
-				scanErr = err
-			}
+	for _, r := range results {
+		removed += r.removed
+		if r.err != nil && scanErr == nil {
+			scanErr = r.err
 		}
 	}
 
@@ -163,41 +235,49 @@ func (s *Scanner) recordScanError(ctx context.Context, runID uuid.UUID, path, ms
 	}
 }
 
-func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *counters) (int, error) {
-	// Validate root path is an existing, readable, non-symlink directory before touching DB state.
+func (s *Scanner) validateRootDir(ctx context.Context, runID uuid.UUID, root Root, c *counters, logError bool) error {
 	lst, err := os.Lstat(root.Path)
 	if err != nil {
-		s.recordScanError(ctx, runID, root.Label, err.Error())
-		c.errors.Add(1)
-		return 0, fmt.Errorf("%w: root inaccessible: %v", ErrScanIncomplete, err)
+		if logError {
+			s.recordScanError(ctx, runID, root.Label, err.Error())
+			c.errors.Add(1)
+		}
+		return fmt.Errorf("%w: root inaccessible: %v", ErrScanIncomplete, err)
 	}
 	if !lst.IsDir() || lst.Mode()&os.ModeSymlink != 0 {
 		msg := "library root is not a directory or is a symbolic link"
-		s.recordScanError(ctx, runID, root.Label, msg)
-		c.errors.Add(1)
-		return 0, fmt.Errorf("%w: %s", ErrScanIncomplete, msg)
+		if logError {
+			s.recordScanError(ctx, runID, root.Label, msg)
+			c.errors.Add(1)
+		}
+		return fmt.Errorf("%w: %s", ErrScanIncomplete, msg)
 	}
 	dir, err := os.Open(root.Path)
 	if err != nil {
-		s.recordScanError(ctx, runID, root.Label, err.Error())
-		c.errors.Add(1)
-		return 0, fmt.Errorf("%w: root unreadable: %v", ErrScanIncomplete, err)
+		if logError {
+			s.recordScanError(ctx, runID, root.Label, err.Error())
+			c.errors.Add(1)
+		}
+		return fmt.Errorf("%w: root unreadable: %v", ErrScanIncomplete, err)
 	}
 	_ = dir.Close()
+	return nil
+}
 
-	states, err := s.store.LoadFileStates(ctx, root.ID)
+func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *counters) (int, error) {
+	if err := s.validateRootDir(ctx, runID, root, c, true); err != nil {
+		return 0, err
+	}
+	states, err := s.store.loadCompactFileStates(ctx, root.ID)
 	if err != nil {
 		return 0, err
 	}
 	var statesMu sync.RWMutex
 
-	// `seen` is written and read exclusively by the walker goroutine.
-	seen := make(map[string]struct{}, len(states))
 	jobs := make(chan fileJob, s.workers*4)
 	results := make(chan extractedFile, s.batchSize*2)
 	walkCh := make(chan walkOutcome, 1)
 
-	// Metadata workers extract tags and cover art without touching PostgreSQL.
 	var workerWG sync.WaitGroup
 	for i := 0; i < s.workers; i++ {
 		workerWG.Add(1)
@@ -211,7 +291,12 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 					if !ok {
 						return
 					}
-					results <- s.extractOne(ctx, root, job)
+					res := s.runExtractSafe(ctx, root, job)
+					select {
+					case results <- res:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
 		}()
@@ -221,14 +306,13 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 		close(results)
 	}()
 
-	// Walker runs concurrently with the single DB writer so bounded queues cannot deadlock.
 	go func() {
 		defer close(jobs)
-		wOut := s.walkRoot(ctx, runID, root, jobs, seen, states, &statesMu, c)
+		wOut := s.walkRoot(ctx, runID, root, jobs, states, &statesMu, c)
 		walkCh <- wOut
 	}()
 
-	// Single DB writer applies batches in one transaction per batch.
+	// Single DB writer applies batches; s.dbMu serializes commits across parallel roots.
 	batch := make([]extractedFile, 0, s.batchSize)
 	dbFailed := false
 	flush := func() {
@@ -237,6 +321,8 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 		}
 		if ctx.Err() == nil && !dbFailed {
 			upserts := make([]TrackUpsert, 0, len(batch))
+			existing := make(map[string]FileState, len(batch))
+			upsertJobs := make([]fileJob, 0, len(batch))
 			for _, res := range batch {
 				if res.err != nil {
 					continue
@@ -245,23 +331,46 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 					Rel: res.job.rel, Info: res.info, FileSize: res.job.size,
 					Mtime: res.job.mtime, CoverFile: res.coverFile,
 				})
+				upsertJobs = append(upsertJobs, res.job)
 			}
 			if len(upserts) > 0 {
-				statesMu.Lock()
-				resultsOut, upErr := s.store.UpsertTrackBatch(ctx, root.ID, upserts, states)
-				statesMu.Unlock()
+				statesMu.RLock()
+				for _, j := range upsertJobs {
+					if st, ok := states[j.hash]; ok && st.id != uuid.Nil {
+						existing[j.hexHash] = FileState{
+							ID: st.id, Mtime: st.mtime, Size: st.size,
+							Overrides: st.overrides, ScanStatus: st.status,
+						}
+					}
+				}
+				statesMu.RUnlock()
+
+				s.dbMu.Lock()
+				resultsOut, upErr := s.store.UpsertTrackBatch(ctx, root.ID, upserts, existing)
+				s.dbMu.Unlock()
 				if upErr != nil {
 					dbFailed = true
 					c.errors.Add(int64(len(upserts)))
 					s.recordScanError(ctx, runID, root.Label, upErr.Error())
 				} else {
-					for _, ur := range resultsOut {
+					statesMu.Lock()
+					for i, ur := range resultsOut {
+						j := upsertJobs[i]
+						st := states[j.hash]
+						st.id = ur.TrackID
+						st.mtime = j.mtime.UTC().Truncate(time.Microsecond)
+						st.size = j.size
+						st.status = "active"
+						st.seen = true
+						states[j.hash] = st
+						s.clearBad(j.hash)
 						if ur.Added {
 							c.added.Add(1)
 						} else {
 							c.updated.Add(1)
 						}
 					}
+					statesMu.Unlock()
 				}
 			}
 		}
@@ -269,6 +378,7 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 			if res.err != nil {
 				c.errors.Add(1)
 				s.recordScanError(ctx, runID, res.job.rel, res.err.Error())
+				s.markBad(res.job.hash, res.job.size, res.job.mtime)
 			}
 		}
 		batch = batch[:0]
@@ -293,14 +403,22 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 		return 0, ErrScanIncomplete
 	}
 
-	// Complete, clean walk: reconcile absent tracks with a non-nil seen slice.
-	seenList := make([]string, 0, len(seen))
-	for h := range seen {
-		seenList = append(seenList, h)
+	// Reconcile ONLY tracks not seen on disk (O(absent) by primary key, no temp table of present hashes).
+	statesMu.RLock()
+	absentIDs := make([]uuid.UUID, 0)
+	for _, st := range states {
+		if !st.seen && st.id != uuid.Nil && st.status != "deleted" {
+			absentIDs = append(absentIDs, st.id)
+		}
 	}
-	removed, err := s.store.MarkAbsentTracks(ctx, root.ID, seenList)
-	if err != nil {
-		return 0, fmt.Errorf("mark absent tracks: %w", err)
+	statesMu.RUnlock()
+
+	removed := 0
+	if len(absentIDs) > 0 {
+		removed, err = s.store.MarkAbsentTrackIDs(ctx, root.ID, absentIDs)
+		if err != nil {
+			return 0, fmt.Errorf("mark absent tracks: %w", err)
+		}
 	}
 	if err := s.store.MarkRootScanned(ctx, root.ID); err != nil {
 		return removed, err
@@ -309,7 +427,12 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 }
 
 func (s *Scanner) walkRoot(ctx context.Context, runID uuid.UUID, root Root, jobs chan<- fileJob,
-	seen map[string]struct{}, states map[string]FileState, statesMu *sync.RWMutex, c *counters) walkOutcome {
+	states map[[32]byte]compactFileState, statesMu *sync.RWMutex, c *counters) walkOutcome {
+	return s.walkTree(ctx, runID, root, root.Path, jobs, states, statesMu, c, false)
+}
+
+func (s *Scanner) walkTree(ctx context.Context, runID uuid.UUID, root Root, startDir string, jobs chan<- fileJob,
+	states map[[32]byte]compactFileState, statesMu *sync.RWMutex, c *counters, force bool) walkOutcome {
 	var walkFailed bool
 	relOf := func(full string) string {
 		if r, err := filepath.Rel(root.Path, full); err == nil {
@@ -318,13 +441,13 @@ func (s *Scanner) walkRoot(ctx context.Context, runID uuid.UUID, root Root, jobs
 		return full
 	}
 
-	retErr := filepath.WalkDir(root.Path, func(full string, d fs.DirEntry, err error) error {
+	retErr := filepath.WalkDir(startDir, func(full string, d fs.DirEntry, err error) error {
 		if err != nil {
 			c.errors.Add(1)
 			walkFailed = true
 			s.recordScanError(ctx, runID, relOf(full), err.Error())
-			if full == root.Path {
-				// Root itself cannot be walked (unmounted, permission denied, etc.).
+			if full == startDir {
+				// Root/start directory itself cannot be walked (unmounted, permission denied, etc.).
 				return err
 			}
 			if d != nil && d.IsDir() {
@@ -336,7 +459,7 @@ func (s *Scanner) walkRoot(ctx context.Context, runID uuid.UUID, root Root, jobs
 			return ctx.Err()
 		}
 		name := d.Name()
-		if full != root.Path && strings.HasPrefix(name, ".") {
+		if full != startDir && strings.HasPrefix(name, ".") {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -368,20 +491,29 @@ func (s *Scanner) walkRoot(ctx context.Context, runID uuid.UUID, root Root, jobs
 			return nil
 		}
 		mtime := st.ModTime().UTC()
-		hexHash := fmt.Sprintf("%x", PathHash(rel))
-		// A file exists on disk under this path: mark seen even if metadata extraction fails later.
-		seen[hexHash] = struct{}{}
+		sha := pathSHA(rel)
+		// Mark seen only for tracks already known in DB; new paths are simply absent from states
+		// (states contains ONLY real DB rows, never uuid.Nil placeholders).
+		statesMu.Lock()
+		prev, ok := states[sha]
+		if ok {
+			prev.seen = true
+			states[sha] = prev
+		}
+		statesMu.Unlock()
 
-		statesMu.RLock()
-		prev, ok := states[hexHash]
-		statesMu.RUnlock()
-		if ok && prev.Size == st.Size() && absDuration(prev.Mtime, mtime) < time.Millisecond {
-			// Unchanged file: skip without SafeJoin Lstat chain or metadata extraction.
+		// Skip only if already active AND size+mtime unchanged (restores missing/deleted files automatically).
+		if !force && ok && prev.status == "active" && prev.size == st.Size() && absDuration(prev.mtime, mtime) < time.Millisecond {
+			return nil
+		}
+		if !force && s.isKnownBad(sha, st.Size(), mtime) {
+			// Unchanged known-bad file: already recorded, don't burn CPU on ffprobe again.
 			return nil
 		}
 
+		job := fileJob{rel: rel, hexHash: hex.EncodeToString(sha[:]), hash: sha, size: st.Size(), mtime: mtime}
 		select {
-		case jobs <- fileJob{rel: rel, hexHash: hexHash, size: st.Size(), mtime: mtime}:
+		case jobs <- job:
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
@@ -400,6 +532,20 @@ func (s *Scanner) walkRoot(ctx context.Context, runID uuid.UUID, root Root, jobs
 	return walkOutcome{}
 }
 
+func pathSHA(rel string) [32]byte {
+	return sha256.Sum256([]byte(rel))
+}
+
+func (s *Scanner) runExtractSafe(ctx context.Context, root Root, job fileJob) (out extractedFile) {
+	defer func() {
+		if r := recover(); r != nil {
+			// A single corrupt file causing a panic in tag parsing must never kill a worker or the scan.
+			out = extractedFile{job: job, err: fmt.Errorf("metadata extraction recovered panic: %v", r)}
+		}
+	}()
+	return s.extractOne(ctx, root, job)
+}
+
 func (s *Scanner) extractOne(ctx context.Context, root Root, job fileJob) extractedFile {
 	if ctx.Err() != nil {
 		return extractedFile{job: job, err: ctx.Err()}
@@ -408,7 +554,10 @@ func (s *Scanner) extractOne(ctx context.Context, root Root, job fileJob) extrac
 	if err != nil {
 		return extractedFile{job: job, err: err}
 	}
-	info, err := metadata.Extract(ctx, safePath)
+	info, err := metadata.ExtractWithOptions(ctx, safePath, metadata.ExtractOptions{
+		ProbeTimeout: s.effectiveProbeTimeout(),
+		RootPath:     root.Path,
+	})
 	if err != nil {
 		return extractedFile{job: job, err: err}
 	}
@@ -421,6 +570,34 @@ func (s *Scanner) extractOne(ctx context.Context, root Root, job fileJob) extrac
 		}
 	}
 	return extractedFile{job: job, info: info, coverFile: coverFile}
+}
+
+func (s *Scanner) isKnownBad(h [32]byte, size int64, mtime time.Time) bool {
+	s.badMu.RLock()
+	bf, ok := s.badFiles[h]
+	s.badMu.RUnlock()
+	return ok && bf.size == size && absDuration(bf.mtime, mtime) < time.Millisecond
+}
+
+func (s *Scanner) markBad(h [32]byte, size int64, mtime time.Time) {
+	s.badMu.Lock()
+	if len(s.badFiles) >= 50000 {
+		s.badFiles = make(map[[32]byte]badFileEntry)
+	}
+	s.badFiles[h] = badFileEntry{size: size, mtime: mtime}
+	s.badMu.Unlock()
+}
+
+func (s *Scanner) clearBad(h [32]byte) {
+	s.badMu.Lock()
+	delete(s.badFiles, h)
+	s.badMu.Unlock()
+}
+
+// ForgetBadFile clears cached failure state for a path so an explicit reprocess retries immediately.
+func (s *Scanner) ForgetBadFile(rel string) {
+	h := pathSHA(rel)
+	s.clearBad(h)
 }
 
 func absDuration(a, b time.Time) time.Duration {

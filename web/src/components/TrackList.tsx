@@ -121,7 +121,7 @@ export function TrackList({
                     </td>
                     <td>
                       <div className="track-main">
-                        <Cover path={t.cover_path} alt={t.album || t.title} className="track-thumb" />
+                        <Cover path={t.cover_path} alt={t.album || t.title} className="track-thumb" size="s" />
                         <div className="track-main-text">
                           <div className="track-title" title={t.title}>{t.title}</div>
                           <div className="track-sub" title={t.artist}>{t.artist}</div>

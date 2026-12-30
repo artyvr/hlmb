@@ -21,7 +21,7 @@ export function ArtistDetailPage() {
   return (
     <div className="content">
       <div className="detail-header">
-        <Cover path={artist.cover_path} alt={artist.name} className="detail-cover round" />
+        <Cover path={artist.cover_path} alt={artist.name} className="detail-cover round" size="m" />
         <div className="detail-info">
           <div className="eyebrow">Исполнитель</div>
           <h1>{artist.name}</h1>

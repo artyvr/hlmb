@@ -7,16 +7,25 @@ export function Cover({
   alt,
   className = '',
   round = false,
+  size,
 }: {
   path?: string;
   alt: string;
   className?: string;
   round?: boolean;
+  size?: 's' | 'm' | 'l';
 }) {
   const [broken, setBroken] = useState(false);
-  const url = path && !broken ? coverUrl(path) : undefined;
+  const url = path && !broken ? coverUrl(path, size) : undefined;
   return url ? (
-    <img src={url} alt={alt} className={`${className} ${round ? 'round' : ''}`.trim()} onError={() => setBroken(true)} loading="lazy" />
+    <img
+      src={url}
+      alt={alt}
+      className={`${className} ${round ? 'round' : ''}`.trim()}
+      onError={() => setBroken(true)}
+      loading="lazy"
+      decoding="async"
+    />
   ) : (
     <div
       className={`${className} ${round ? 'round' : ''}`.trim()}

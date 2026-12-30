@@ -26,7 +26,7 @@ export function BottomPlayer({ onOpenFullscreen }: { onOpenFullscreen: (tab: Ful
           <>
             <button type="button" className="bp-track-open" onClick={() => onOpenFullscreen('now')}
               aria-label={`Открыть полноэкранный плеер: ${track.title}`} title="Открыть полноэкранный плеер">
-              <Cover path={track.cover_path} alt={track.album} className="bp-cover" />
+              <Cover path={track.cover_path} alt={track.album} className="bp-cover" size="s" />
               <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                 <div className="track-title" title={track.title}>{track.title}</div>
                 <div className="track-sub" title={track.artist}>{track.artist}</div>

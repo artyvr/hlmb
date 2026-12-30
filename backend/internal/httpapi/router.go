@@ -80,6 +80,9 @@ func NewServer(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Ser
 	}
 	lib := library.NewStore(pool)
 	scanner := library.NewScanner(lib, covers, logger, cfg.ScanWorkers, cfg.ScanBatchSize)
+	scanner.SetProbeTimeout(cfg.ScanFileProbeTimeout)
+	scanMgr := library.NewManager(lib, scanner, logger, cfg.ScanInterval)
+	scanMgr.ConfigureEvents(library.WatchOptions{Enabled: !cfg.ScanFileEventsDisabled, Debounce: cfg.ScanEventDebounce})
 	transcoder, err := streaming.NewTranscoderWithOptions(cfg.CacheDir, streaming.TranscoderOptions{
 		MaxConcurrency: cfg.TranscodeMaxConcurrency,
 		Timeout:        cfg.TranscodeTimeout,
@@ -137,7 +140,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) (*Ser
 		StreamTokens:  streaming.NewTokenManager(cfg.StreamTokenSecret, cfg.StreamTokenTTL),
 		Transcoder:    transcoder,
 		Covers:        covers,
-		ScanManager:   library.NewManager(lib, scanner, logger, cfg.ScanInterval),
+		ScanManager:   scanMgr,
 		WS:            wsHub,
 		proxyPrefixes: prefixes,
 		metrics:       newHTTPMetrics(),
@@ -396,6 +399,8 @@ func (s *Server) NewRouter() http.Handler {
 				lib.Get("/scan/runs/{id}/errors", s.handleScanRunErrors)
 				lib.Get("/tracks", s.handleAdminListTracks)
 				lib.Get("/stats", s.handleAdminLibraryStats)
+				lib.Post("/reprocess", s.handleAdminReprocess)
+				lib.Get("/duplicates", s.handleAdminLibraryDuplicates)
 				lib.Patch("/tracks/{id}/metadata", s.handleAdminOverrideTrackMetadata)
 				lib.Delete("/tracks/{id}/metadata", s.handleAdminResetTrackMetadata)
 			})

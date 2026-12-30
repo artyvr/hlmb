@@ -34,7 +34,7 @@ export function CardGrid({
         <div className="card" key={item.id} data-card="true">
           <div className="card-cover-wrap">
             <Link to={to(item)} aria-label={item.title} tabIndex={-1} className="card-cover-link">
-              <Cover path={item.cover_path} alt={item.title} className="card-cover" round={item.round} />
+              <Cover path={item.cover_path} alt={item.title} className="card-cover" round={item.round} size="m" />
             </Link>
             {onPlay && (
               <button className="card-play" aria-label={`Включить ${item.title}`} title={`Включить: ${item.title}`} onClick={() => onPlay(item)}>

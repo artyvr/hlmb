@@ -152,7 +152,7 @@ export function SearchPage() {
 
       {result?.tracks[0] && category === 'all' && !loading && (
         <div className="card" style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Cover path={result.tracks[0].cover_path} alt={result.tracks[0].album} className="track-thumb" />
+          <Cover path={result.tracks[0].cover_path} alt={result.tracks[0].album} className="track-thumb" size="s" />
           <div style={{ minWidth: 0, flex: '1 1 200px' }}>
             <div className="label" style={{ marginBottom: 2 }}>Лучшее совпадение</div>
             <div className="track-title" title={`${result.tracks[0].title} — ${result.tracks[0].artist}`}>

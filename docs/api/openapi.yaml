@@ -650,9 +650,17 @@ paths:
         schema:
           type: string
           pattern: ^[a-f0-9]{64}\.(jpg|jpeg|png|webp|gif)$
+      - name: size
+        in: query
+        required: false
+        description: Optional thumbnail size bucket (cached on disk). Omit for original bytes.
+        schema:
+          type: string
+          enum: [s, m, l]
+          description: s = 256px max side, m = 512px max side, l = 1024px max side
       responses:
         '200':
-          description: Cover image bytes (immutable cache, CORP cross-origin, nosniff)
+          description: Cover image bytes (immutable cache, CORP cross-origin, nosniff, ETag)
           headers:
             Cache-Control:
               schema:
@@ -674,8 +682,10 @@ paths:
               schema:
                 type: string
                 format: binary
+        '304':
+          description: Not Modified (If-None-Match matched ETag)
         '400':
-          description: Invalid cover name
+          description: Invalid cover name or size
           content:
             application/json:
               schema:
@@ -697,6 +707,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [s, m, l]
       responses:
         '200':
           description: Cover headers
@@ -707,6 +723,8 @@ paths:
             Content-Type:
               schema:
                 type: string
+        '304':
+          description: Not Modified
         '400':
           description: Invalid cover name
           content:
@@ -2440,6 +2458,92 @@ paths:
       responses:
         '200':
           description: Track list
+      security:
+      - bearerAuth: []
+  /admin/library/reprocess:
+    post:
+      tags:
+      - admin
+      summary: Force re-extraction of one specific file (by track_id or root_id + relative path)
+      description: >-
+        Re-reads tags and stream properties immediately even if size and mtime are unchanged.
+        User metadata overrides are preserved. File-level tag/ffprobe errors return 200 with action "error"
+        and are recorded in scan_errors; only validation or missing track/root errors use 4xx status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                track_id:
+                  type: string
+                  format: uuid
+                root_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+                  description: Root-relative file path (required together with root_id)
+      responses:
+        '200':
+          description: Reprocess outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  action:
+                    type: string
+                    enum: [added, updated, missing, unchanged, skipped, error]
+                  track_id:
+                    type: string
+                    format: uuid
+                  error:
+                    type: string
+        '400':
+          description: Invalid request body, root or relative path
+        '404':
+          description: Track or root not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Scan manager unavailable
+      security:
+      - bearerAuth: []
+  /admin/library/duplicates:
+    get:
+      tags:
+      - admin
+      summary: Read-only duplicate candidate groups (by ISRC and by title/artist/duration)
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: Duplicate groups report (no tracks are deleted automatically)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  by_isrc:
+                    type: array
+                    items:
+                      type: object
+                  by_metadata:
+                    type: array
+                    items:
+                      type: object
       security:
       - bearerAuth: []
   /admin/library/tracks/{id}/metadata:
