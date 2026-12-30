@@ -307,8 +307,8 @@ func TestMigration000003UpDownUpOnScratchDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err != nil {
 		t.Fatal(err)
 	}
-	if version != 4 || dirty {
-		t.Fatalf("migration version = %d dirty=%v, want version 4 clean", version, dirty)
+	if version != 5 || dirty {
+		t.Fatalf("migration version = %d dirty=%v, want version 5 clean", version, dirty)
 	}
 
 	newIndexes := []string{
@@ -325,8 +325,9 @@ func TestMigration000003UpDownUpOnScratchDB(t *testing.T) {
 		}
 		return n
 	}
-	if got := countIndexes(); got != len(newIndexes) {
-		t.Fatalf("after up: found %d new indexes, want %d", got, len(newIndexes))
+	// On full v5 schema, 15 of the 16 000003 indexes remain; 000005 supersedes play_history_played_at_idx.
+	if got := countIndexes(); got != len(newIndexes)-1 {
+		t.Fatalf("after v5 full up: found %d of 000003 indexes, want %d (one superseded by 000005)", got, len(newIndexes)-1)
 	}
 
 	// Down migration 000003 -> new indexes removed, schema still functional at version 2 tables.

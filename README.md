@@ -133,7 +133,7 @@ CI (`.github/workflows/ci.yml`) выполняет race-тесты backend (че
 ### Структура проекта
 
 ```
-backend/           Go API, встроенные миграции (000001..000004), сервисы и integration/load/scale-тесты
+backend/           Go API, встроенные миграции (000001..000005), сервисы и integration/load/scale-тесты
 web/               Веб-плеер и админ-панель на React 18 + TypeScript + Vite, тесты Vitest, скрипт Playwright E2E
 clients/flutter/   Клиент Flutter (Android/Windows/Linux), Riverpod, just_audio, media_kit, тесты и UI smoke
 deploy/docker/     Многоступенчатые Dockerfile для backend (Go+FFmpeg, мультиархитектура) и web (сборка Node -> Nginx)
@@ -161,8 +161,8 @@ docker-compose.yml Самодостаточный production-стек (postgres 
 - `docs/development/README.md` — окружение разработки, тестирование, бенчмарки масштаба, соглашения
 - `docs/architecture/README.md` — архитектурные заметки по пакетам
 - `docs/performance.md` — измеренные результаты нагрузочных/масштабных/потоковых и скан-тестов
-- `docs/backend-optimization.md` — Go backend architecture audit, `pprof`/`benchstat` profiling and measured optimization results
 - `docs/backend-optimization.md` — аудит архитектуры и циклов Go backend, профилирование `pprof`/`benchstat` и измеренные результаты оптимизаций
+- `docs/postgres-optimization.md` — аудит и измеренная оптимизация PostgreSQL: индексы, покрытие FK, EXPLAIN ANALYZE, janitor `ctid`-батчи, рост БД, FTS/`pg_trgm`
 - `clients/flutter/README.md`, `web/README.md` — руководства по сборке, возможностям и тестам конкретных клиентов
 
 ### Лицензия
@@ -297,7 +297,7 @@ Release tag creation and gates for `v1.1.0` are documented in `docs/release-chec
 ## Project layout
 
 ```
-backend/           Go API, embedded migrations (000001..000004), services & integration/load/scale tests
+backend/           Go API, embedded migrations (000001..000005), services & integration/load/scale tests
 web/               React 18 + TypeScript + Vite web player and admin UI, Vitest tests, Playwright E2E script
 clients/flutter/   Flutter client (Android/Windows/Linux), Riverpod, just_audio, media_kit, tests & UI smoke
 deploy/docker/     Multi-stage Dockerfiles for backend (Go+FFmpeg, cross-arch support) and web (Node build -> Nginx)
@@ -325,6 +325,8 @@ docker-compose.yml Self-contained production stack (postgres + backend + web/ngi
 - `docs/development/README.md` — dev environment, testing, scale benchmarks, conventions
 - `docs/architecture/README.md` — package-level architecture notes
 - `docs/performance.md` — measured load/scale/streaming/scanning results
+- `docs/backend-optimization.md` — Go backend architecture audit, `pprof`/`benchstat` profiling and measured optimization results
+- `docs/postgres-optimization.md` — measured PostgreSQL optimization: indexes, FK coverage, `EXPLAIN ANALYZE`, janitor `ctid` batches, DB growth, FTS/`pg_trgm`
 - `clients/flutter/README.md`, `web/README.md` — client-specific build, capability and test guides
 
 ## License

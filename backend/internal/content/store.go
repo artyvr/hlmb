@@ -612,14 +612,19 @@ func (s *Store) TopAlbums(ctx context.Context, userID uuid.UUID, period string, 
 		interval = "30 days"
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT al.id, al.title, COALESCE(ar.name,''), count(*)::int AS plays
-		FROM play_history h
-		JOIN tracks t ON t.id=h.track_id
-		JOIN albums al ON al.id=t.album_id
+		WITH agg AS (
+			SELECT t.album_id, count(*)::int AS plays
+			FROM play_history h
+			JOIN tracks t ON t.id=h.track_id
+			JOIN albums al ON al.id=t.album_id
+			WHERE h.user_id=$1 AND h.played_at > now() - $2::interval
+			GROUP BY t.album_id
+		)
+		SELECT al.id, al.title, COALESCE(ar.name,''), agg.plays
+		FROM agg
+		JOIN albums al ON al.id=agg.album_id
 		LEFT JOIN artists ar ON ar.id=al.album_artist_id
-		WHERE h.user_id=$1 AND h.played_at > now() - $2::interval
-		GROUP BY al.id, al.title, ar.name
-		ORDER BY plays DESC, al.title ASC LIMIT $3`, userID, interval, limit)
+		ORDER BY agg.plays DESC, al.title ASC LIMIT $3`, userID, interval, limit)
 	if err != nil {
 		return nil, err
 	}

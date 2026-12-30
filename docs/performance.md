@@ -165,4 +165,4 @@ Full evidence and command lines are in [`release-checklist.md`](release-checklis
 
 ## Backend architecture & optimization measurements (2026-12-29)
 
-See [`backend-optimization.md`](backend-optimization.md) for the Go backend package/cycle audit, `pprof` CPU/heap/goroutine profiling results, `ImportM3U` SQL round-trip reduction (407 → 6 queries/op), parallel `Search` latency benchmarks (`benchstat`, n=10) and loopback-only `MUSICBOX_PPROF_ADDR` live profiling instructions.
+See [`backend-optimization.md`](backend-optimization.md) for the Go backend package/cycle audit, `pprof` CPU/heap/goroutine profiling results, `ImportM3U` SQL round-trip reduction (407 → 6 queries/op), parallel `Search` latency benchmarks (`benchstat`, n=10) and loopback-only `MUSICBOX_PPROF_ADDR` live profiling instructions. See [`postgres-optimization.md`](postgres-optimization.md) for the measurement-driven PostgreSQL schema/index/FK/janitor optimization report.

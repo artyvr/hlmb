@@ -42,14 +42,14 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 		cancel()
 	}()
 
-	// 1. Expired sessions and long-revoked sessions.
+	// 1. Expired sessions and long-revoked sessions (ctid IN avoids full outer-table Hash Semi Join).
 	for i := 0; i < janitorMaxBatches; i++ {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		tag, err := conn.Exec(ctx, `
-			DELETE FROM user_sessions WHERE id IN (
-				SELECT id FROM user_sessions
+			DELETE FROM user_sessions WHERE ctid IN (
+				SELECT ctid FROM user_sessions
 				WHERE expires_at < now() OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')
 				LIMIT $1
 			)`, janitorBatchSize)
@@ -61,7 +61,7 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 		}
 	}
 
-	// 2. Stale login rate-limit attempt rows (moved off the login hot path).
+	// 2. Stale login rate-limit attempt rows (ctid IN avoids full outer-table Seq Scan per batch).
 	loginWindow := s.Config.LoginRateWindow
 	if loginWindow <= 0 {
 		loginWindow = 15 * time.Minute
@@ -72,8 +72,8 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 			return ctx.Err()
 		}
 		tag, err := conn.Exec(ctx, `
-			DELETE FROM auth_login_attempts WHERE id IN (
-				SELECT id FROM auth_login_attempts WHERE created_at < $1 LIMIT $2
+			DELETE FROM auth_login_attempts WHERE ctid IN (
+				SELECT ctid FROM auth_login_attempts WHERE created_at < $1 LIMIT $2
 			)`, attemptCutoff, janitorBatchSize)
 		if err != nil {
 			return err
@@ -83,7 +83,8 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 		}
 	}
 
-	// 3. Old play history (0 = keep forever).
+	// 3. Old play history (0 = keep forever). ctid IN avoids outer Seq Scan of all history;
+	// omitting ORDER BY inside the ctid batch avoids PK-ordered scan; loops drain remaining rows.
 	if s.Config.HistoryRetentionDays > 0 {
 		histCutoff := time.Now().UTC().Add(-time.Duration(s.Config.HistoryRetentionDays) * 24 * time.Hour)
 		for i := 0; i < janitorMaxBatches; i++ {
@@ -91,8 +92,8 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 				return ctx.Err()
 			}
 			tag, err := conn.Exec(ctx, `
-				DELETE FROM play_history WHERE id IN (
-					SELECT id FROM play_history WHERE played_at < $1 ORDER BY id LIMIT $2
+				DELETE FROM play_history WHERE ctid IN (
+					SELECT ctid FROM play_history WHERE played_at < $1 LIMIT $2
 				)`, histCutoff, janitorBatchSize)
 			if err != nil {
 				return err
@@ -106,6 +107,28 @@ func (s *Server) RunJanitorOnce(ctx context.Context) error {
 	// 4. Stale 'running' scan runs (e.g. orphaned if process died while running).
 	if s.Library != nil {
 		_, _ = s.Library.FailStaleScanRuns(ctx, 2*time.Hour)
+	}
+
+	// 5. Old terminal scan runs retention (bounded growth of scan_runs + cascading scan_errors).
+	// Never touches 'running' rows; bounded ctid batches keep lock durations short.
+	// 0 = keep forever (matches HistoryRetentionDays convention).
+	if s.Config.ScanRunsRetentionDays > 0 {
+		cutoff := time.Now().UTC().Add(-time.Duration(s.Config.ScanRunsRetentionDays) * 24 * time.Hour)
+		for i := 0; i < janitorMaxBatches; i++ {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			tag, err := conn.Exec(ctx, `
+				DELETE FROM scan_runs WHERE ctid IN (
+					SELECT ctid FROM scan_runs WHERE started_at < $1 AND status <> 'running' LIMIT $2
+				)`, cutoff, janitorBatchSize)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() < janitorBatchSize {
+				break
+			}
+		}
 	}
 	return nil
 }

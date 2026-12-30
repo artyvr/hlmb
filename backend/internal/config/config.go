@@ -63,6 +63,7 @@ type Config struct {
 	MaxConcurrentStreams    int
 	WSMaxClients            int
 	HistoryRetentionDays    int
+	ScanRunsRetentionDays   int
 	AdminUsername           string
 	AdminPassword           string
 }
@@ -112,6 +113,7 @@ func Load() (Config, error) {
 		MaxConcurrentStreams:    64,
 		WSMaxClients:            1000,
 		HistoryRetentionDays:    365,
+		ScanRunsRetentionDays:   30,
 		AdminUsername:           os.Getenv("MUSICBOX_ADMIN_USERNAME"),
 		AdminPassword:           os.Getenv("MUSICBOX_ADMIN_PASSWORD"),
 	}
@@ -158,6 +160,7 @@ func Load() (Config, error) {
 		{"MUSICBOX_MAX_CONCURRENT_STREAMS", &cfg.MaxConcurrentStreams},
 		{"MUSICBOX_WS_MAX_CLIENTS", &cfg.WSMaxClients},
 		{"MUSICBOX_HISTORY_RETENTION_DAYS", &cfg.HistoryRetentionDays},
+		{"MUSICBOX_SCAN_RUNS_RETENTION_DAYS", &cfg.ScanRunsRetentionDays},
 		{"MUSICBOX_DB_MAX_CONNS", &cfg.DBMaxConns},
 		{"MUSICBOX_DB_MIN_CONNS", &cfg.DBMinConns},
 	}
@@ -413,6 +416,9 @@ func (c Config) Validate() error {
 	}
 	if c.HistoryRetentionDays < 0 {
 		errs = append(errs, errors.New("MUSICBOX_HISTORY_RETENTION_DAYS must be >= 0"))
+	}
+	if c.ScanRunsRetentionDays < 0 {
+		errs = append(errs, errors.New("MUSICBOX_SCAN_RUNS_RETENTION_DAYS must be >= 0"))
 	}
 
 	if (c.AdminUsername == "") != (c.AdminPassword == "") {

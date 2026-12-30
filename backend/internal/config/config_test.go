@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +147,23 @@ func TestPProfAddrValidation(t *testing.T) {
 		if _, err := Load(); err == nil {
 			t.Fatalf("expected non-loopback or malformed PProfAddr %q rejected", addr)
 		}
+	}
+}
+
+func TestScanRunsRetentionConfig(t *testing.T) {
+	t.Setenv("MUSICBOX_JWT_SECRET", testSecret)
+	os.Unsetenv("MUSICBOX_SCAN_RUNS_RETENTION_DAYS")
+	cfg, err := Load()
+	if err != nil || cfg.ScanRunsRetentionDays != 30 {
+		t.Fatalf("default ScanRunsRetentionDays want 30, got %d err=%v", cfg.ScanRunsRetentionDays, err)
+	}
+	t.Setenv("MUSICBOX_SCAN_RUNS_RETENTION_DAYS", "0")
+	cfg, err = Load()
+	if err != nil || cfg.ScanRunsRetentionDays != 0 {
+		t.Fatalf("explicit 0 should be accepted, got %d err=%v", cfg.ScanRunsRetentionDays, err)
+	}
+	t.Setenv("MUSICBOX_SCAN_RUNS_RETENTION_DAYS", "-1")
+	if _, err := Load(); err == nil {
+		t.Fatal("negative ScanRunsRetentionDays must fail validation")
 	}
 }

@@ -6,7 +6,7 @@ const groups: Array<{ title: string; keys: string[] }> = [
   { title: 'Сервер', keys: ['http_addr', 'log_level', 'log_format', 'trusted_proxy', 'trusted_proxy_cidrs', 'cors_origins'] },
   { title: 'Аутентификация и безопасность', keys: ['jwt_access_ttl', 'jwt_refresh_ttl', 'max_login_attempts', 'login_rate_window', 'auth_rate_limit_per_min', 'allow_registration', 'stream_token_ttl'] },
   { title: 'База данных', keys: ['db_host', 'db_port', 'db_name', 'db_sslmode'] },
-  { title: 'Медиатека и аудио', keys: ['music_path', 'cache_dir', 'downloads_dir', 'scan_interval', 'scan_workers', 'scan_batch_size', 'transcoding_enabled', 'transcode_max_concurrency', 'transcode_timeout', 'transcode_cache_max_mb', 'transcode_cache_max_age', 'max_concurrent_streams', 'ws_max_clients', 'history_retention_days'] },
+  { title: 'Медиатека и аудио', keys: ['music_path', 'cache_dir', 'downloads_dir', 'scan_interval', 'scan_workers', 'scan_batch_size', 'transcoding_enabled', 'transcode_max_concurrency', 'transcode_timeout', 'transcode_cache_max_mb', 'transcode_cache_max_age', 'max_concurrent_streams', 'ws_max_clients', 'history_retention_days', 'scan_runs_retention_days'] },
 ];
 
 const labels: Record<string, string> = {
@@ -41,6 +41,7 @@ const labels: Record<string, string> = {
   max_concurrent_streams: 'Максимум одновременных потоков',
   ws_max_clients: 'Максимум клиентов WebSocket',
   history_retention_days: 'Хранение истории (дней)',
+  scan_runs_retention_days: 'Хранение журнала сканов (дней)',
 };
 
 function formatValue(value: unknown): string {

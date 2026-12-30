@@ -47,5 +47,6 @@ func (s *Server) handleAdminSettings(w http.ResponseWriter, _ *http.Request) {
 		"max_concurrent_streams":    s.Config.MaxConcurrentStreams,
 		"ws_max_clients":            s.Config.WSMaxClients,
 		"history_retention_days":    s.Config.HistoryRetentionDays,
+		"scan_runs_retention_days":  s.Config.ScanRunsRetentionDays,
 	})
 }

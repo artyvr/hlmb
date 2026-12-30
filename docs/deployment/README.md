@@ -382,6 +382,7 @@ Durations use Go duration syntax (`15m`, `720h`, `168h`, `5m`, `10m`, `30s`). Al
 | `MUSICBOX_MAX_CONCURRENT_STREAMS` | `64` | Positive int | Simultaneous active stream requests (`503 stream_limit_reached` + `Retry-After: 5` above cap) | No |
 | `MUSICBOX_WS_MAX_CLIENTS` | `1000` | Positive int | Maximum concurrent WebSocket clients | No |
 | `MUSICBOX_HISTORY_RETENTION_DAYS` | `365` | Days >=0 | Janitor retention for `play_history` (`0` = keep history forever; expired sessions/attempts always cleaned) | No |
+| `MUSICBOX_SCAN_RUNS_RETENTION_DAYS` | `30` | Days >=0 (`0` = keep forever) | Retention for terminal `scan_runs` (deletes by `started_at` in batches; cascading `scan_errors` cleaned via FK index; `running` rows never deleted) | No |
 | `MUSICBOX_BACKUP_DIR` | `./backups` | Host directory | `scripts/backup.sh` default output directory | No |
 | `MUSICBOX_BACKUP_RETENTION_DAYS` | `30` | Non-negative int (`0` = keep all) | Days of old `musicbox-*.sql.gz` backups pruned after a verified backup | No |
 
