@@ -498,5 +498,5 @@ String formatDuration(int ms) {
   return '$minutes:$ss';
 }
 
-String coverUrl(AppConfig config, String? coverPath) =>
-    config.coverUrl(coverPath);
+String coverUrl(AppConfig config, String? coverPath, {String? size}) =>
+    config.coverUrl(coverPath, size: size);

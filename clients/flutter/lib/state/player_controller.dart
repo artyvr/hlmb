@@ -1193,7 +1193,7 @@ class PlayerController extends ChangeNotifier {
                   ? Duration(milliseconds: track.durationMs)
                   : duration,
               artUri: track.coverPath != null && track.coverPath!.isNotEmpty
-                  ? Uri.tryParse(config.coverUrl(track.coverPath))
+                  ? Uri.tryParse(config.coverUrl(track.coverPath, size: 'm'))
                   : null,
             ));
       handler.setQueueItems(_queue
@@ -1205,7 +1205,7 @@ class PlayerController extends ChangeNotifier {
                     ? Duration(milliseconds: t.durationMs)
                     : null,
                 artUri: t.coverPath != null && t.coverPath!.isNotEmpty
-                    ? Uri.tryParse(config.coverUrl(t.coverPath))
+                    ? Uri.tryParse(config.coverUrl(t.coverPath, size: 'm'))
                     : null,
               ))
           .toList());
@@ -1246,7 +1246,7 @@ class PlayerController extends ChangeNotifier {
         artist: track?.artist,
         album: track?.album,
         artUrl: track?.coverPath != null && track!.coverPath!.isNotEmpty
-            ? config.coverUrl(track.coverPath)
+            ? config.coverUrl(track.coverPath, size: 'l')
             : null,
         trackId: track?.id,
         loopStatus: repeatOne ? 'Track' : (repeatAll ? 'Playlist' : 'None'),

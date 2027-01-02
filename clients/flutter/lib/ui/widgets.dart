@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
@@ -75,7 +76,11 @@ class CoverArt extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(configProvider).coverUrl(coverPath);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final url = ref.watch(configProvider).coverUrl(
+          coverPath,
+          size: AppConfig.coverSizeFor(size, dpr),
+        );
     final br = round ? BorderRadius.circular(size) : BorderRadius.circular(radius);
     final placeholder = Container(
       width: size,
@@ -95,6 +100,7 @@ class CoverArt extends ConsumerWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
+                cacheWidth: (size * (dpr > 0 ? dpr : 1)).clamp(48.0, 1024.0).round(),
                 errorBuilder: (_, __, ___) => placeholder,
                 loadingBuilder: (context, child, progress) =>
                     progress == null ? child : placeholder,

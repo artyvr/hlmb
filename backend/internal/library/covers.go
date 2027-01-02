@@ -32,7 +32,11 @@ var (
 	}
 )
 
-const maxCoverPixels = 50_000_000 // 50 MP decode cap to bound peak RAM on thumbnail resize
+const (
+	maxCoverPixels          = 50_000_000 // 50 MP decode cap to bound peak RAM on thumbnail resize
+	maxCoverOriginalSide    = 4096       // oversized embedded art is downscaled once at Store time
+	coverOriginalTargetSide = 2048
+)
 
 // CoverCache stores cover art by content hash under <cacheDir>/covers.
 // Immutable originals are stored as <sha256>.<ext>; resized variants are cached lazily under
@@ -71,6 +75,10 @@ func (c *CoverCache) Store(data []byte, ext string) (string, error) {
 		return "", nil
 	}
 	ext = sanitizeCoverExt(ext)
+	// Normalize absurdly large embedded art once on ingest. Clients never need originals wider than
+	// 4096 px (the largest served variant is 1024 px), and bounding the cached original prevents
+	// multi-megapixel decodes and huge downloads on every thumbnail request.
+	data, ext = boundCoverOriginal(data, ext)
 	sum := sha256.Sum256(data)
 	name := hex.EncodeToString(sum[:]) + "." + ext
 
@@ -226,40 +234,13 @@ func (c *CoverCache) Variant(name, size string) (string, string, error) {
 			c.cacheVariantPath(key, origPath)
 			return []string{origPath}, nil
 		}
-		srcImg, _, derr := image.Decode(bytes.NewReader(data))
-		if derr != nil {
+		bufBytes, outExt, ok := resizeCover(data, maxSide)
+		if !ok {
 			c.cacheVariantPath(key, origPath)
 			return []string{origPath}, nil
 		}
 
-		w, h := cfg.Width, cfg.Height
-		newW, newH := w, h
-		if w >= h {
-			newW = maxSide
-			newH = max(1, h*maxSide/w)
-		} else {
-			newH = maxSide
-			newW = max(1, w*maxSide/h)
-		}
-		dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), srcImg, srcImg.Bounds(), xdraw.Src, nil)
-
-		var buf bytes.Buffer
-		outExt := ".jpg"
-		if dst.Opaque() {
-			if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 84}); err != nil {
-				c.cacheVariantPath(key, origPath)
-				return []string{origPath}, nil
-			}
-		} else {
-			outExt = ".png"
-			if err := png.Encode(&buf, dst); err != nil {
-				c.cacheVariantPath(key, origPath)
-				return []string{origPath}, nil
-			}
-		}
-
-		target := filepath.Join(c.thumbDir, hexPart+"."+size+outExt)
+		target := filepath.Join(c.thumbDir, hexPart+"."+size+"."+outExt)
 		tmp, terr := os.CreateTemp(c.thumbDir, ".thumb-*")
 		if terr != nil {
 			c.cacheVariantPath(key, origPath)
@@ -267,7 +248,7 @@ func (c *CoverCache) Variant(name, size string) (string, string, error) {
 		}
 		tmpName := tmp.Name()
 		defer os.Remove(tmpName)
-		if _, werr := tmp.Write(buf.Bytes()); werr != nil {
+		if _, werr := tmp.Write(bufBytes); werr != nil {
 			_ = tmp.Close()
 			c.cacheVariantPath(key, origPath)
 			return []string{origPath}, nil
@@ -297,4 +278,83 @@ func (c *CoverCache) cacheVariantPath(key, p string) {
 	}
 	c.variantPaths[key] = p
 	c.mu.Unlock()
+}
+
+// boundCoverOriginal downscales oversized raster covers once at ingest so cached originals stay
+// bounded and thumbnail generation never has to decode 50+ MP images. Non-decodable data is left
+// untouched (Variant falls back to it unchanged).
+func boundCoverOriginal(data []byte, ext string) ([]byte, string) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return data, ext
+	}
+	if cfg.Width <= maxCoverOriginalSide && cfg.Height <= maxCoverOriginalSide &&
+		int64(cfg.Width)*int64(cfg.Height) <= maxCoverPixels {
+		return data, ext
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > maxCoverPixels {
+		return data, ext
+	}
+	out, outExt, ok := resizeCover(data, coverOriginalTargetSide)
+	if !ok {
+		return data, ext
+	}
+	return out, outExt
+}
+
+// resizeCover decodes data (bounded to maxCoverPixels) and scales its longest side to maxSide,
+// encoding opaque images as JPEG and images with alpha as PNG.
+func resizeCover(data []byte, maxSide int) ([]byte, string, bool) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 ||
+		int64(cfg.Width)*int64(cfg.Height) > maxCoverPixels {
+		return nil, "", false
+	}
+	srcImg, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", false
+	}
+	w, h := cfg.Width, cfg.Height
+	newW, newH := w, h
+	if w >= h {
+		newW = maxSide
+		newH = max(1, h*maxSide/w)
+	} else {
+		newH = maxSide
+		newW = max(1, w*maxSide/h)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), srcImg, srcImg.Bounds(), xdraw.Src, nil)
+
+	// Decide format from the SOURCE opacity: CatmullRom ringing can leave a few destination
+	// alpha values below 255 even for fully opaque sources, which would wrongly force PNG
+	// encoding and bloat opaque JPEG thumbnails.
+	var buf bytes.Buffer
+	outExt := ".jpg"
+	if isOpaqueImage(srcImg) {
+		if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 84}); err != nil {
+			return nil, "", false
+		}
+	} else {
+		outExt = ".png"
+		if err := png.Encode(&buf, dst); err != nil {
+			return nil, "", false
+		}
+	}
+	return buf.Bytes(), strings.TrimPrefix(outExt, "."), true
+}
+
+func isOpaqueImage(img image.Image) bool {
+	if o, ok := img.(interface{ Opaque() bool }); ok {
+		return o.Opaque()
+	}
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if _, _, _, a := img.At(x, y).RGBA(); a != 0xFFFF {
+				return false
+			}
+		}
+	}
+	return true
 }

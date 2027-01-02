@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type mp4Box struct {
@@ -260,8 +261,8 @@ func decodeMP4DataBox(ra io.ReaderAt, db mp4Box, atomName string) []string {
 		return nil
 	}
 	switch class {
-	case 1: // UTF-8 text
-		return []string{strings.ToValidUTF8(string(raw), "")}
+	case 1: // UTF-8 text (some taggers write cp1251 Cyrillic bytes here without UTF-8 encoding)
+		return []string{decodeMP4TextValue(raw, 1)}
 	case 2: // UTF-16BE text with optional BOM
 		b := raw
 		if len(b) >= 2 && b[0] == 0xFE && b[1] == 0xFF {
@@ -287,8 +288,25 @@ func decodeMP4DataBox(ra io.ReaderAt, db mp4Box, atomName string) []string {
 			}
 		}
 		if allPrint {
-			return []string{string(raw)}
+			return []string{decodeMP4TextValue(raw, 0)}
 		}
 	}
 	return nil
+}
+
+// decodeMP4TextValue decodes MP4 text atoms, repairing cp1251 Cyrillic written by taggers
+// that omit UTF-8/latin-1 conversion. Genuine UTF-8 and Latin-1 values are preserved.
+func decodeMP4TextValue(raw []byte, class int) string {
+	if class == 0 {
+		latin := decodeLatin1(raw)
+		return maybeRepairWindows1251(latin)
+	}
+	if utf8.Valid(raw) {
+		return maybeRepairWindows1251(string(raw))
+	}
+	latin := decodeLatin1(raw)
+	if repaired := maybeRepairWindows1251(latin); repaired != latin {
+		return repaired
+	}
+	return strings.ToValidUTF8(string(raw), "")
 }

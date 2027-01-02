@@ -156,13 +156,13 @@ func ExtractWithOptions(ctx context.Context, path string, opts ExtractOptions) (
 
 	// Merge core fields from tagMap
 	info.Title = tm.first("title")
-	artists := splitArtistValues(tm.all("artist", "tpe1"))
+	artists := splitArtistValues(tm.all("artist", "artists", "tpe1"))
 	info.Artists = artists
 	if len(artists) > 0 {
 		info.Artist = artists[0]
 	}
 	info.Album = tm.first("album")
-	info.AlbumArtist = tm.first("album_artist", "albumartist", "album artist")
+	info.AlbumArtist = tm.first("album_artist", "albumartist", "albumartists", "album artist")
 	info.AlbumArtistRaw = info.AlbumArtist
 	info.Genre = splitGenreValues(tm.all("genre", "tcon"))
 	info.ISRC = normalizeISRC(tm.first("isrc", "tsrc"))
@@ -288,7 +288,7 @@ func ExtractWithOptions(ctx context.Context, path string, opts ExtractOptions) (
 		info.Album = "Unknown Album"
 	}
 
-	alt := tm.first("subtitle", "alttitle", "alternative_title", "group_title")
+	alt := tm.first("subtitle", "alttitle", "alt_title", "alternative_title", "group_title", "tit3")
 	if alt != "" && Normalize(alt) != Normalize(info.Title) {
 		info.AltTitle = alt
 	}
@@ -333,23 +333,8 @@ func probe(ctx context.Context, path string, info *Info, timeout time.Duration) 
 	// -select_streams a:0 returns only the first audio stream in JSON (skips attached cover video streams).
 	cmd := exec.CommandContext(pctx, "ffprobe", "-v", "error", "-select_streams", "a:0",
 		"-print_format", "json", "-show_format", "-show_streams", path)
-	cmd.Stdin = strings.NewReader("")
-	out, err := cmd.Output()
+	out, err := runProbeProcess(pctx, cmd)
 	if err != nil {
-		if pctx.Err() != nil {
-			return fmt.Errorf("ffprobe timed out or canceled: %w", pctx.Err())
-		}
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			msg := strings.TrimSpace(string(exitErr.Stderr))
-			if len(msg) > 500 {
-				msg = msg[:500]
-			}
-			if msg == "" {
-				msg = exitErr.Error()
-			}
-			return fmt.Errorf("ffprobe failed: %s", msg)
-		}
 		return err
 	}
 	var p probeOutput
@@ -435,7 +420,7 @@ func applyProbeTagMapFallback(info *Info, tags map[string]string) {
 		info.ISRC = normalizeISRC(get("isrc", "tsrc"))
 	}
 	if info.AlbumArtist == "" {
-		info.AlbumArtist = cleanTagValue(get("album_artist", "albumartist", "tpe2"))
+		info.AlbumArtist = cleanTagValue(get("album_artist", "albumartist", "albumartists", "tpe2"))
 	}
 	if info.Year == 0 {
 		info.Year = parseYearSafe(get("date", "year", "tyer", "tdrc", "tdrl"))
@@ -450,12 +435,15 @@ func applyProbeTagMapFallback(info *Info, tags map[string]string) {
 		info.Compilation = parseBoolTag(get("compilation"))
 	}
 	if info.Artist == "" {
-		if a := get("artist", "tpe1"); a != "" {
-			parts := splitArtistValues([]string{a})
-			if len(parts) > 0 {
-				info.Artists = parts
-				info.Artist = parts[0]
-			}
+		parts := splitArtistValues([]string{get("artist"), get("artists"), get("tpe1")})
+		if len(parts) > 0 {
+			info.Artists = parts
+			info.Artist = parts[0]
+		}
+	}
+	if info.AltTitle == "" {
+		if alt := cleanTagValue(get("subtitle", "alttitle", "alt_title", "alternative_title", "tit3")); alt != "" && Normalize(alt) != Normalize(info.Title) {
+			info.AltTitle = alt
 		}
 	}
 	if info.ReplayGainTrackGain == nil {

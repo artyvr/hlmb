@@ -152,6 +152,8 @@ func (s *Scanner) Scan(ctx context.Context, roots []Root) (*ScanSummary, error) 
 	c := &counters{}
 	results := make([]rootResult, len(roots))
 
+	// Bound TOTAL metadata extraction workers across concurrently scanned roots to s.workers:
+	// spawning s.workers per root would multiply ffprobe processes (and peak RAM) by up to 4x.
 	parallelism := s.workers
 	if parallelism > 4 {
 		parallelism = 4
@@ -159,6 +161,10 @@ func (s *Scanner) Scan(ctx context.Context, roots []Root) (*ScanSummary, error) 
 	if parallelism < 1 {
 		parallelism = 1
 	}
+	if parallelism > len(roots) {
+		parallelism = len(roots)
+	}
+	rootWorkers := rootWorkerCount(s.workers, parallelism)
 
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, parallelism)
@@ -172,7 +178,7 @@ func (s *Scanner) Scan(ctx context.Context, roots []Root) (*ScanSummary, error) 
 		go func(idx int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			n, err := s.scanRoot(ctx, run.ID, roots[idx], c)
+			n, err := s.scanRoot(ctx, run.ID, roots[idx], c, rootWorkers)
 			results[idx] = rootResult{removed: n, err: err}
 		}(i)
 	}
@@ -264,7 +270,26 @@ func (s *Scanner) validateRootDir(ctx context.Context, runID uuid.UUID, root Roo
 	return nil
 }
 
-func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *counters) (int, error) {
+// rootWorkerCount divides the scanner's global worker budget between parallel root scans.
+// Total extraction workers never exceed workers even when multiple roots are scanned at once.
+func rootWorkerCount(workers, parallelRoots int) int {
+	if workers < 1 {
+		workers = 1
+	}
+	if parallelRoots < 1 {
+		parallelRoots = 1
+	}
+	n := workers / parallelRoots
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
+func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *counters, workers int) (int, error) {
+	if workers < 1 {
+		workers = s.workers
+	}
 	if err := s.validateRootDir(ctx, runID, root, c, true); err != nil {
 		return 0, err
 	}
@@ -274,12 +299,12 @@ func (s *Scanner) scanRoot(ctx context.Context, runID uuid.UUID, root Root, c *c
 	}
 	var statesMu sync.RWMutex
 
-	jobs := make(chan fileJob, s.workers*4)
+	jobs := make(chan fileJob, workers*4)
 	results := make(chan extractedFile, s.batchSize*2)
 	walkCh := make(chan walkOutcome, 1)
 
 	var workerWG sync.WaitGroup
-	for i := 0; i < s.workers; i++ {
+	for i := 0; i < workers; i++ {
 		workerWG.Add(1)
 		go func() {
 			defer workerWG.Done()

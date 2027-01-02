@@ -1,8 +1,15 @@
 package metadata
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"strings"
+
+	_ "golang.org/x/image/webp"
 )
 
 var errTruncatedFrame = errors.New("truncated tag frame")
@@ -63,23 +70,46 @@ type pictureCandidate struct {
 	ext     string
 }
 
+type pictureRank struct {
+	front     bool
+	decodable bool
+	pixels    int64
+	bytes     int
+}
+
+func rankPicture(p pictureCandidate) pictureRank {
+	r := pictureRank{front: p.picType == 3, bytes: len(p.data)}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(p.data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		r.decodable = true
+		r.pixels = int64(cfg.Width) * int64(cfg.Height)
+	}
+	return r
+}
+
+func rankBetter(a, b pictureRank) bool {
+	if a.decodable != b.decodable {
+		return a.decodable
+	}
+	if a.front != b.front {
+		return a.front
+	}
+	if a.pixels != b.pixels {
+		return a.pixels > b.pixels
+	}
+	return a.bytes > b.bytes
+}
+
+// chooseBestPicture prefers decodable raster images, then front covers (ID3/FLAC picture type 3),
+// then the highest pixel count, using raw byte length only as a last tie-breaker. Byte length alone
+// is a poor quality proxy: a noisy low-resolution JPEG is often larger than a crisp high-res PNG.
 func chooseBestPicture(pics []pictureCandidate) ([]byte, string) {
 	if len(pics) == 0 {
 		return nil, ""
 	}
-	best := 0
+	best, bestRank := 0, rankPicture(pics[0])
 	for i := 1; i < len(pics); i++ {
-		// Prefer front cover (type 3); among same priority prefer larger (higher quality) image.
-		scoreBest := 0
-		if pics[best].picType == 3 {
-			scoreBest = 1
-		}
-		scoreCur := 0
-		if pics[i].picType == 3 {
-			scoreCur = 1
-		}
-		if scoreCur > scoreBest || (scoreCur == scoreBest && len(pics[i].data) > len(pics[best].data)) {
-			best = i
+		if r := rankPicture(pics[i]); rankBetter(r, bestRank) {
+			best, bestRank = i, r
 		}
 	}
 	return pics[best].data, pics[best].ext
